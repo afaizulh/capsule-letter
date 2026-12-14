@@ -40,11 +40,22 @@ export async function addComment(
   formData: FormData,
 ): Promise<ActionResult> {
   const letterId = Number(formData.get("letter_id"));
+  const parentRaw = String(formData.get("parent_id") ?? "").trim();
   const raw = String(formData.get("comment") ?? "").trim();
 
   if (!Number.isInteger(letterId) || letterId <= 0) {
     return { error: "Invalid letter request." };
   }
+
+  let parentId: number | null = null;
+  if (parentRaw) {
+    const parsed = Number(parentRaw);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      return { error: "Invalid reply request." };
+    }
+    parentId = parsed;
+  }
+
   if (!toPlainText(raw)) {
     return { error: "Comment cannot be empty." };
   }
@@ -64,11 +75,24 @@ export async function addComment(
     return { error: "Comments are disabled for this letter." };
   }
 
+  if (parentId !== null) {
+    const { data: parent } = await supabase
+      .from("comments")
+      .select("id, letter_id")
+      .eq("id", parentId)
+      .maybeSingle();
+
+    if (!parent || parent.letter_id !== letterId) {
+      return { error: "The comment you are replying to was not found." };
+    }
+  }
+
   const filtered = await applyForbiddenWords(raw);
 
   const { error } = await supabase.from("comments").insert({
     letter_id: letterId,
     user_id: current.user.id,
+    parent_id: parentId,
     comment: filtered,
   });
 
@@ -76,6 +100,7 @@ export async function addComment(
 
   revalidatePath(`/letters/${letterId}`);
   redirect(
-    `/letters/${letterId}?success=` + encodeURIComponent("Comment posted."),
+    `/letters/${letterId}?success=` +
+      encodeURIComponent(parentId === null ? "Comment posted." : "Reply posted."),
   );
 }

@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Heart, Lock, Unlock } from "lucide-react";
 import { CommentForm } from "@/components/comment-form";
 import { Flash } from "@/components/flash";
 import { LikeButton } from "@/components/like-button";
+import { ReplyForm } from "@/components/reply-form";
 import { getCurrentUser } from "@/lib/auth";
 import { ATTACHMENT_BUCKET, INLINE_EXTENSIONS } from "@/lib/constants";
 import { formatDateTime, isUnlocked } from "@/lib/format";
@@ -60,7 +61,7 @@ export default async function LetterDetailPage({
   let comments: CommentRow[] = [];
 
   if (canInteract) {
-    const [likeCountResult, likeResult, commentResult] = await Promise.all([
+    const [likeCountResult, likeResult] = await Promise.all([
       supabase
         .from("letter_likes")
         .select("*", { count: "exact", head: true })
@@ -71,16 +72,42 @@ export default async function LetterDetailPage({
         .eq("letter_id", letterId)
         .eq("user_id", current.user.id)
         .maybeSingle(),
-      supabase
-        .from("comments")
-        .select("id,letter_id,user_id,comment,created_at,profiles(name)")
-        .eq("letter_id", letterId)
-        .order("created_at", { ascending: false }),
     ]);
 
     likeCount = likeCountResult.count ?? 0;
     liked = Boolean(likeResult.data);
-    comments = (commentResult.data ?? []) as unknown as CommentRow[];
+
+    // parent_id ships with migration 0002. Fall back to a flat query so
+    // existing comments still render before the migration is applied.
+    const withReplies = await supabase
+      .from("comments")
+      .select("id,letter_id,user_id,parent_id,comment,created_at,profiles(name)")
+      .eq("letter_id", letterId)
+      .order("created_at", { ascending: false });
+
+    if (withReplies.error) {
+      const flat = await supabase
+        .from("comments")
+        .select("id,letter_id,user_id,comment,created_at,profiles(name)")
+        .eq("letter_id", letterId)
+        .order("created_at", { ascending: false });
+
+      comments = (
+        (flat.data ?? []) as unknown as Omit<CommentRow, "parent_id">[]
+      ).map((comment) => ({ ...comment, parent_id: null }));
+    } else {
+      comments = (withReplies.data ?? []) as unknown as CommentRow[];
+    }
+  }
+
+  const topLevelComments = comments.filter((item) => item.parent_id === null);
+  const repliesByParent = new Map<number, CommentRow[]>();
+  for (const comment of comments) {
+    if (comment.parent_id !== null) {
+      const list = repliesByParent.get(comment.parent_id) ?? [];
+      list.push(comment);
+      repliesByParent.set(comment.parent_id, list);
+    }
   }
 
   let attachmentUrl: string | null = null;
@@ -221,7 +248,7 @@ export default async function LetterDetailPage({
                   <img
                     src={attachmentUrl}
                     alt={attachmentName ?? "Attachment"}
-                    className="max-h-[520px] w-auto rounded-xl border border-neutral-200"
+                    className="h-auto max-h-[520px] max-w-full rounded-xl border border-neutral-200"
                   />
                 ) : null}
 
@@ -265,33 +292,62 @@ export default async function LetterDetailPage({
               <CommentForm letterId={letter.id} />
             </div>
 
-            <div className="mt-6 space-y-3">
+            <div className="mt-6 space-y-4">
               {comments.length === 0 ? (
                 <p className="text-sm text-neutral-500">
                   No comments yet. Be the first to comment.
                 </p>
               ) : (
-                comments.map((comment) => (
-                  <div
-                    key={comment.id}
-                    className="rounded-xl bg-neutral-50 p-4"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold">
-                        {comment.profiles?.name || "Anonymous"}
-                      </p>
-                      <span className="text-xs text-neutral-400">
-                        {formatDateTime(comment.created_at)}
-                      </span>
-                    </div>
+                topLevelComments.map((comment) => {
+                  const replies = repliesByParent.get(comment.id) ?? [];
+                  return (
                     <div
-                      className="rich-text mt-1 break-words text-sm text-neutral-700"
-                      dangerouslySetInnerHTML={{
-                        __html: sanitizeRichText(comment.comment),
-                      }}
-                    />
-                  </div>
-                ))
+                      key={comment.id}
+                      className="rounded-xl bg-neutral-50 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm font-semibold">
+                          {comment.profiles?.name || "Anonymous"}
+                        </p>
+                        <span className="text-xs text-neutral-500">
+                          {formatDateTime(comment.created_at)}
+                        </span>
+                      </div>
+                      <div
+                        className="rich-text mt-1 break-words text-sm text-neutral-700"
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeRichText(comment.comment),
+                        }}
+                      />
+                      <div className="mt-2">
+                        <ReplyForm letterId={letter.id} parentId={comment.id} />
+                      </div>
+
+                      {replies.length > 0 ? (
+                        <div className="mt-3 space-y-3 border-l-2 border-neutral-200 pl-3">
+                          {replies.map((reply) => (
+                            <div key={reply.id}>
+                              <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm font-semibold">
+                                  {reply.profiles?.name || "Anonymous"}
+                                </p>
+                                <span className="text-xs text-neutral-500">
+                                  {formatDateTime(reply.created_at)}
+                                </span>
+                              </div>
+                              <div
+                                className="rich-text mt-1 break-words text-sm text-neutral-700"
+                                dangerouslySetInnerHTML={{
+                                  __html: sanitizeRichText(reply.comment),
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
               )}
             </div>
           </>
