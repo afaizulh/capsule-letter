@@ -20,6 +20,16 @@ test.describe("public and auth flows", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
+  test("settings page is protected", async ({ page }) => {
+    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("notifications page is protected", async ({ page }) => {
+    await page.goto("/notifications");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
   test("login page renders its form", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByLabel("Email")).toBeVisible();
@@ -147,6 +157,15 @@ test.describe("authenticated letter lifecycle", () => {
     await page.getByRole("button", { name: "Post comment" }).click();
     await expect(page.getByText("Comment posted.")).toBeVisible();
     await expect(page.getByText("Automated E2E comment.")).toBeVisible();
+
+    const commentBlock = page
+      .locator("div.rounded-xl", { hasText: "Automated E2E comment." })
+      .last();
+    await commentBlock.getByRole("button", { name: "Reply" }).click();
+    await page.getByLabel("Reply").fill("Automated E2E reply.");
+    await page.getByRole("button", { name: "Post reply" }).click();
+    await expect(page.getByText("Reply posted.")).toBeVisible();
+    await expect(page.getByText("Automated E2E reply.")).toBeVisible();
 
     await page.getByRole("button", { name: /^Like/ }).click();
     await expect(
