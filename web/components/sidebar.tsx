@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   FileText,
   Home,
   LogOut,
@@ -19,6 +20,7 @@ const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/letters", label: "My Letters", icon: FileText },
   { href: "/letters/new", label: "New Letter", icon: PenLine },
+  { href: "/notifications", label: "Notifications", icon: Bell },
 ];
 
 function initials(name: string): string {
@@ -30,7 +32,15 @@ function initials(name: string): string {
     .join("");
 }
 
-export function Sidebar({ name, role }: { name: string; role: string }) {
+export function Sidebar({
+  name,
+  role,
+  unreadCount = 0,
+}: {
+  name: string;
+  role: string;
+  unreadCount?: number;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -102,6 +112,11 @@ export function Sidebar({ name, role }: { name: string; role: string }) {
             >
               <Icon size={18} />
               {item.label}
+              {item.href === "/notifications" && unreadCount > 0 ? (
+                <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-strong px-1.5 py-0.5 text-[11px] font-bold text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              ) : null}
             </Link>
           );
         })}
