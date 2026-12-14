@@ -28,9 +28,12 @@ signed URLs.
 2. Paste the entire contents of
    [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
    and run it.
+3. Then paste and run
+   [`supabase/migrations/0002_notifications_replies.sql`](supabase/migrations/0002_notifications_replies.sql).
 
-The script creates the tables, indexes, RLS policies, the profile trigger, the
-private `attachments` storage bucket, and a few seed categories/forbidden words.
+The scripts create the tables, indexes, RLS policies, the profile trigger, the
+private `attachments` storage bucket, comment replies, the notifications table,
+and a few seed categories/forbidden words.
 
 ## 2. Configure authentication
 
@@ -58,12 +61,20 @@ Fill in values from **Project Settings → API**:
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxxxxxxxxxxxxxxxxxxxx
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
+
+# server-only (never NEXT_PUBLIC_)
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_xxxxxxxxxxxxxxxxxxxxx
+BREVO_API_KEY=xkeysib-xxxxxxxxxxxxxxxxxxxxx
+RESEND_API_KEY=
+EMAIL_FROM=Capsule Letter <you@gmail.com>
+CRON_SECRET=change-me-to-a-long-random-string
 ```
 
 Use the **publishable** key (or the legacy anon key). Never put a
 **secret / service_role key** (`sb_secret_...`) in a `NEXT_PUBLIC_*` variable —
 it bypasses RLS and would leak to the browser. The app refuses to start with a
-secret key in that variable.
+secret key in that variable. The service role key is only read by the scheduled
+reminder route on the server.
 
 ## 4. Run
 
@@ -86,6 +97,57 @@ where id = (select id from auth.users where email = 'you@example.com');
 
 The **Admin Panel** link appears in the sidebar, where you can manage categories
 and forbidden words.
+
+## 6. Notifications, emails, and replies
+
+- **In-app notifications** live under **Notifications** in the sidebar (unread
+  badge included). They are created by database triggers when someone comments,
+  replies, or likes your letter.
+- **Comment replies**: any comment on an unlocked public letter has a **Reply**
+  action. Replies are one level deep and notify the parent author.
+- **Change password** is under **Settings**.
+- **Opening emails** (one-day reminder + "now open") are sent by
+  `POST /api/cron/letter-notifications`, protected by `CRON_SECRET`. Delivery
+  uses **Brevo by default** (no domain needed) or Resend when a domain is
+  verified.
+
+### Email without buying a domain
+
+Resend needs a verified domain before it can email arbitrary users. For a free
+Vercel deployment with no domain, use **Brevo**:
+
+1. Create a free Brevo account (300 emails/day).
+2. **Senders, Domains & IPs → Senders** → add the address you will send from
+   (a Gmail/Outlook address works) and verify it.
+3. Set `BREVO_API_KEY` and `EMAIL_FROM="Capsule Letter <that-verified-address>"`.
+
+Provider order: `BREVO_API_KEY` wins when set; otherwise `RESEND_API_KEY` is
+used. With no provider the job still creates in-app notifications and sends no
+email.
+
+Run the job locally:
+
+```bash
+curl -X POST http://localhost:3000/api/cron/letter-notifications \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
+
+### Scheduling on Vercel (free)
+
+Deploy with **Root Directory = `web`**. [`vercel.json`](vercel.json) runs the job
+daily; on the Hobby plan cron jobs run once per day and Vercel sends
+`CRON_SECRET` automatically as `Authorization: Bearer ...` when that env var is
+set. The GitHub workflow is manual (`workflow_dispatch`) only, to avoid duplicate
+sends.
+
+> The first run emails every letter that is already open. To skip mail for
+> letters opened before you enabled this feature, run once in the SQL editor:
+>
+> ```sql
+> update public.letters
+> set opened_notified_at = now()
+> where unlock_date <= now() and opened_notified_at is null;
+> ```
 
 ## Scripts
 
@@ -125,6 +187,9 @@ Re-enable email confirmation afterwards.
 | Edit only within 3 days of creation | Server action + RLS |
 | Delete only within 7 days of creation | Server action + RLS |
 | Likes/comments only on public, unlocked letters; one like per user | RLS + unique constraint |
+| Replies must point at a comment on the same letter | Trigger + server action |
+| Comments, replies, and likes notify the letter owner (never yourself) | Database triggers |
+| One-day reminder and "now open" emails send once per letter | Cron route + `reminder_sent_at` / `opened_notified_at` |
 | Forbidden words are filtered before comments are stored | Server action |
 | HTML is sanitized with an allowlist before rendering | `lib/sanitize.ts` |
 
@@ -135,6 +200,8 @@ Re-enable email confirmation afterwards.
 - Attachments live in a private bucket; only signed, short-lived URLs are sent.
 - Uploads are validated by extension, size (2 MB), and magic bytes.
 - Every mutation re-checks ownership; RLS is the final line of defense.
+- The service role key is server-only and used exclusively by the cron route,
+  which requires the `CRON_SECRET` bearer token.
 
 ## Project structure
 
@@ -144,15 +211,19 @@ web/
 │   ├── (app)/                 # authenticated area (sidebar + guard)
 │   │   ├── page.tsx           # home + public feed
 │   │   ├── letters/           # list, create, detail, edit
+│   │   ├── notifications/     # notification centre
+│   │   ├── settings/          # change password
 │   │   └── admin/             # category + forbidden word management
 │   ├── (auth)/                # login + register
+│   ├── api/cron/              # reminder/opened email job
 │   ├── auth/callback/         # Supabase PKCE callback
 │   ├── layout.tsx
 │   └── globals.css
-├── components/                # sidebar, cards, forms, editor
+├── components/                # sidebar, cards, forms, editor, reply form
 ├── lib/
-│   ├── actions/               # server actions (auth, letters, social, admin)
+│   ├── actions/               # server actions (auth, letters, social, admin, notifications)
 │   ├── supabase/              # browser, server, proxy clients
+│   ├── email.ts               # Brevo/Resend provider + email templates
 │   ├── auth.ts                # current user + profile
 │   ├── sanitize.ts            # HTML allowlist
 │   ├── moderation.ts          # forbidden word filter
@@ -161,5 +232,4 @@ web/
 └── supabase/migrations/       # database schema + RLS + storage policies
 ```
 
-The legacy PHP implementation remains in the repository root for reference. Once
-you are happy with the rewrite, it can be deleted.
+Docker builds this folder (`web/Dockerfile`) and serves the standalone output.
