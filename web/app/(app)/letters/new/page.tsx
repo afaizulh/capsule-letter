@@ -15,7 +15,7 @@ export default async function NewLetterPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-widest text-brand-dark">
+        <p className="text-xs font-semibold uppercase tracking-widest text-brand-strong">
           New letter
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">

@@ -11,7 +11,7 @@ import {
   Shield,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { logout } from "@/lib/actions/auth";
 import { Brand } from "@/components/brand";
 
@@ -33,6 +33,30 @@ function initials(name: string): string {
 export function Sidebar({ name, role }: { name: string; role: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const focusTimer = window.setTimeout(() => {
+      drawerRef.current
+        ?.querySelector<HTMLElement>("button, a[href]")
+        ?.focus();
+    }, 0);
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", onKeyDown);
+      previouslyFocused?.focus();
+    };
+  }, [open]);
 
   const items =
     role === "admin"
@@ -85,7 +109,7 @@ export function Sidebar({ name, role }: { name: string; role: string }) {
 
       <div className="border-t border-neutral-200 p-4">
         <div className="mb-3 flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-brand/15 text-xs font-bold text-brand-dark">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-brand/15 text-xs font-bold text-brand-strong-hover">
             {initials(name) || "U"}
           </span>
           <div className="min-w-0">
@@ -113,8 +137,10 @@ export function Sidebar({ name, role }: { name: string; role: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="grid h-9 w-9 place-items-center rounded-lg text-neutral-600 hover:bg-neutral-100"
           aria-label="Open menu"
+          aria-expanded={open}
+          aria-controls="mobile-navigation"
+          className="grid h-9 w-9 place-items-center rounded-lg text-neutral-600 hover:bg-neutral-100"
         >
           <Menu size={20} />
         </button>
@@ -125,13 +151,19 @@ export function Sidebar({ name, role }: { name: string; role: string }) {
       </aside>
 
       {open ? (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div ref={drawerRef} className="fixed inset-0 z-50 md:hidden">
           <div
             className="absolute inset-0 bg-black/40"
             onClick={() => setOpen(false)}
-            aria-hidden
+            aria-hidden="true"
           />
-          <aside className="absolute inset-y-0 left-0 w-72 bg-white shadow-xl">
+          <aside
+            id="mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="absolute inset-y-0 left-0 w-72 overflow-y-auto overscroll-contain bg-white shadow-xl"
+          >
             {panel}
           </aside>
         </div>

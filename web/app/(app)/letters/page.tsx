@@ -55,7 +55,7 @@ export default async function MyLettersPage({
     <div className="space-y-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-dark">
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-strong">
             My letters
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight">
@@ -68,7 +68,7 @@ export default async function MyLettersPage({
 
         <Link
           href="/letters/new"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-strong px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong-hover"
         >
           <Plus size={18} />
           New letter
@@ -140,7 +140,7 @@ export default async function MyLettersPage({
                         action={deleteLetter}
                         hidden={{ id: letter.id }}
                         confirmMessage="Delete this letter permanently?"
-                        className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
+                        className="rounded-lg p-1.5 text-red-700 hover:bg-red-50"
                         label={`Delete ${letter.title}`}
                       >
                         <Trash2 size={15} />

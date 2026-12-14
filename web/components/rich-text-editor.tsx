@@ -15,10 +15,12 @@ import { useState } from "react";
 
 export function RichTextEditor({
   name,
+  label,
   initialHtml = "",
   minHeight = "min-h-44",
 }: {
   name: string;
+  label: string;
   initialHtml?: string;
   minHeight?: string;
 }) {
@@ -30,7 +32,8 @@ export function RichTextEditor({
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: `tiptap px-3 py-2 text-sm ${minHeight}`,
+        class: `tiptap px-3 py-2 text-base sm:text-sm ${minHeight}`,
+        "aria-label": label,
       },
     },
     onUpdate: ({ editor }) => setHtml(editor.getHTML()),
@@ -82,7 +85,7 @@ export function RichTextEditor({
         >
           <Quote size={15} />
         </button>
-        <span className="mx-1 h-5 w-px bg-neutral-200" />
+        <span className="mx-1 h-5 w-px bg-neutral-200" aria-hidden="true" />
         <button
           type="button"
           className={button}

@@ -47,7 +47,7 @@ export default async function HomePage() {
     <div className="space-y-10">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-dark">
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-strong">
             Dashboard
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight">
@@ -60,7 +60,7 @@ export default async function HomePage() {
 
         <Link
           href="/letters/new"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-strong px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong-hover"
         >
           <Plus size={18} />
           New letter

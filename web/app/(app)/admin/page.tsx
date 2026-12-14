@@ -34,7 +34,7 @@ export default async function AdminPage() {
   return (
     <div className="space-y-8">
       <header>
-        <span className="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-red-600">
+        <span className="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-red-700">
           <ShieldCheck size={14} />
           Admin panel
         </span>
@@ -97,7 +97,7 @@ export default async function AdminPage() {
                           action={deleteCategory}
                           hidden={{ id: category.id }}
                           confirmMessage="Delete this category?"
-                          className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
+                          className="rounded-lg p-1.5 text-red-700 hover:bg-red-50"
                           label={`Delete category ${category.name}`}
                         >
                           <Trash2 size={15} />
@@ -135,7 +135,7 @@ export default async function AdminPage() {
                     action={deleteWord}
                     hidden={{ id: word.id }}
                     confirmMessage="Delete this forbidden word?"
-                    className="text-red-600 hover:text-red-700"
+                    className="grid h-6 w-6 place-items-center rounded-full text-red-700 transition hover:bg-red-50 hover:text-red-800"
                     label={`Delete forbidden word ${word.word}`}
                   >
                     <X size={14} />

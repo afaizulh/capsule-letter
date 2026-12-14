@@ -18,7 +18,7 @@ export function CommentForm({ letterId }: { letterId: number }) {
       {state.error ? (
         <p className="text-sm text-red-600">{state.error}</p>
       ) : null}
-      <RichTextEditor name="comment" minHeight="min-h-24" />
+      <RichTextEditor name="comment" label="Comment" minHeight="min-h-24" />
       <SubmitButton
         className="inline-flex items-center justify-center rounded-xl bg-neutral-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
         pendingText="Posting..."

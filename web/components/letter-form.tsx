@@ -125,7 +125,11 @@ export function LetterForm({
 
       <div>
         <span className="label">Letter content</span>
-        <RichTextEditor name="content" initialHtml={defaults?.content ?? ""} />
+        <RichTextEditor
+          name="content"
+          label="Letter content"
+          initialHtml={defaults?.content ?? ""}
+        />
       </div>
 
       <div>
@@ -137,7 +141,7 @@ export function LetterForm({
           name="attachment"
           type="file"
           accept=".jpg,.jpeg,.png,.pdf,.doc,.docx"
-          className="block w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-600 file:mr-3 file:rounded-lg file:border-0 file:bg-neutral-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+          className="block w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-600 file:mr-3 file:rounded-lg file:border-0 file:bg-neutral-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white sm:text-sm"
         />
         <p className="mt-1.5 text-xs text-neutral-500">
           Allowed: jpg, jpeg, png, pdf, doc, docx.

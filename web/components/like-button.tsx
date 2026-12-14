@@ -14,13 +14,15 @@ function LikeSubmit({ liked, count }: { liked: boolean; count: number }) {
       aria-pressed={liked}
       className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition disabled:opacity-60 ${
         liked
-          ? "border-red-200 bg-red-50 text-red-600"
-          : "border-neutral-300 bg-white text-neutral-700 hover:border-red-200 hover:text-red-600"
+          ? "border-red-200 bg-red-50 text-red-700"
+          : "border-neutral-300 bg-white text-neutral-700 hover:border-red-200 hover:text-red-700"
       }`}
     >
       <Heart size={16} className={liked ? "fill-current" : ""} />
       {liked ? "Liked" : "Like"}
-      <span className="text-neutral-400">·</span>
+      <span className="text-neutral-500" aria-hidden="true">
+        ·
+      </span>
       {count}
     </button>
   );
