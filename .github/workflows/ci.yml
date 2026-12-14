@@ -5,25 +5,47 @@ on:
     branches: ["main", "master", "develop"]
   pull_request:
 
+env:
+  NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+  NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
 jobs:
-  check-php-and-docker:
+  build-and-check:
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+  verify-docker:
     runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check PHP syntax
-        run: |
-          if command -v php >/dev/null 2>&1; then
-            find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l
-          else
-            echo "PHP CLI tidak terpasang di host WSL; skip php -l atau pakai container PHP."
-          fi
-
       - name: Verify Docker daemon & Compose
         run: |
           docker --version
-            docker compose version
-            if [ -f docker-compose.yml ] || [ -f compose.yml ]; then
-              docker compose config -q
-            fi
+          docker compose version
+          if [ -f docker-compose.yml ] || [ -f compose.yml ]; then
+            docker compose config -q
+          fi
