@@ -1,0 +1,20 @@
+name: Letter notifications (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: self-hosted
+    steps:
+      - name: Trigger reminder and opened emails
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Set the APP_BASE_URL and CRON_SECRET repository secrets first."
+            exit 1
+          fi
+          curl -fsS -X POST "$APP_BASE_URL/api/cron/letter-notifications" \
+            -H "Authorization: Bearer $CRON_SECRET"
