@@ -1,0 +1,44 @@
+"use client";
+
+import { useFormStatus } from "react-dom";
+import { Heart } from "lucide-react";
+import { toggleLike } from "@/lib/actions/social";
+
+function LikeSubmit({ liked, count }: { liked: boolean; count: number }) {
+  const { pending } = useFormStatus();
+
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      aria-pressed={liked}
+      className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition disabled:opacity-60 ${
+        liked
+          ? "border-red-200 bg-red-50 text-red-600"
+          : "border-neutral-300 bg-white text-neutral-700 hover:border-red-200 hover:text-red-600"
+      }`}
+    >
+      <Heart size={16} className={liked ? "fill-current" : ""} />
+      {liked ? "Liked" : "Like"}
+      <span className="text-neutral-400">·</span>
+      {count}
+    </button>
+  );
+}
+
+export function LikeButton({
+  letterId,
+  liked,
+  count,
+}: {
+  letterId: number;
+  liked: boolean;
+  count: number;
+}) {
+  return (
+    <form action={toggleLike}>
+      <input type="hidden" name="letter_id" value={letterId} />
+      <LikeSubmit liked={liked} count={count} />
+    </form>
+  );
+}

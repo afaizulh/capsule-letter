@@ -1,5 +1,10 @@
 # Capsule Letter
 
+> **Migrasi tech stack:** versi baru memakai **Next.js 16 + Supabase**
+> (Auth, Postgres, Storage, RLS) dan berada di folder [`web/`](web/README.md).
+> Jalankan dengan `cd web && npm install && npm run dev`. Kode PHP di bawah ini
+> dipertahankan sebagai referensi versi lama.
+
 Website **time capsule** berbasis **PHP Native** yang memungkinkan pengguna menulis surat untuk diri sendiri di masa depan. Surat akan terkunci sampai tanggal pembukaan yang ditentukan. Saat dibuka, pengguna dapat membaca kembali harapan, target, dan pesan yang pernah ditulis, lalu merenungkan apa yang sudah tercapai.
 
 Project ini merupakan tugas **CCIT FTUI Semester 3**.
