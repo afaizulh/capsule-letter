@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   PenLine,
+  Settings,
   Shield,
   X,
 } from "lucide-react";
@@ -21,6 +22,7 @@ const NAV = [
   { href: "/letters", label: "My Letters", icon: FileText },
   { href: "/letters/new", label: "New Letter", icon: PenLine },
   { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 function initials(name: string): string {

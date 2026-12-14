@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
 
@@ -79,4 +80,46 @@ export async function logout() {
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
   redirect("/login");
+}
+
+export async function changePassword(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const currentPassword = String(formData.get("current_password") ?? "");
+  const newPassword = String(formData.get("new_password") ?? "");
+  const confirmPassword = String(formData.get("confirm_password") ?? "");
+
+  const current = await getCurrentUser();
+  const email = current?.user?.email;
+  if (!email) redirect("/login");
+
+  if (!currentPassword) {
+    return { error: "Current password is required." };
+  }
+  if (newPassword.length < 8) {
+    return { error: "New password must be at least 8 characters." };
+  }
+  if (newPassword !== confirmPassword) {
+    return { error: "Password confirmation does not match." };
+  }
+  if (newPassword === currentPassword) {
+    return { error: "Choose a password different from your current one." };
+  }
+
+  const supabase = await createClient();
+
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (verifyError) {
+    return { error: "Current password is incorrect." };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) return { error: error.message };
+
+  revalidatePath("/", "layout");
+  return { success: "Password updated successfully." };
 }
