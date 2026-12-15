@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   LoaderCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   removePushSubscription,
   savePushSubscription,
@@ -15,7 +15,9 @@ import {
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+function urlBase64ToUint8Array(
+  base64String: string,
+): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding)
     .replace(/-/g, "+")
@@ -28,25 +30,56 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return output;
 }
 
-async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
-  const existing = await navigator.serviceWorker.getRegistration();
-  if (!existing) {
-    await navigator.serviceWorker.register("/sw.js", {
-      scope: "/",
-      updateViaCache: "none",
-    });
+function subscriptionKeys(subscription: PushSubscription) {
+  const json = subscription.toJSON();
+  return {
+    endpoint: subscription.endpoint,
+    p256dh: json.keys?.p256dh ?? "",
+    auth: json.keys?.auth ?? "",
+  };
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === "InvalidStateError") {
+      return "The browser could not activate the push service for this site. Hard-refresh the page (Ctrl+Shift+R), then try again. (InvalidStateError)";
+    }
+    if (error.name === "NotAllowedError") {
+      return "Push permission is not allowed for this site. Allow Notifications in the address-bar site settings, then reload. (NotAllowedError)";
+    }
+    if (error.name === "AbortError") {
+      return "The push service rejected the subscription (AbortError). If permission shows as granted, the browser likely has notifications blocked at the OS level or this isn't a secure, supported context — check the browser's site notification setting and try a signed-in browser tab. Only if this persists everywhere, verify NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are a matching pair and redeploy.";
+    }
+    if (error.name === "InvalidAccessError") {
+      return "The VAPID public key is invalid. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY to a valid 65-byte uncompressed P-256 key from `npx web-push generate-vapid-keys`, then redeploy. (InvalidAccessError)";
+    }
+    return `${error.message} (${error.name})`;
   }
-  return navigator.serviceWorker.ready;
+  if (error instanceof Error) {
+    if (/No active Service Worker/i.test(error.message)) {
+      return "The service worker is not active yet. Wait a few seconds, hard-refresh (Ctrl+Shift+R), then try again.";
+    }
+    if (/applicationServerKey/i.test(error.message)) {
+      return "The push key on this deployment is missing or invalid. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY as a matching pair, then redeploy.";
+    }
+    return error.message;
+  }
+  return "Could not enable notifications on this device.";
 }
 
 export function PushNotifications() {
   const [supported, setSupported] = useState(false);
   const [configured] = useState(Boolean(VAPID_PUBLIC_KEY));
-  const [permission, setPermission] = useState<NotificationPermission>("default");
+  const [permission, setPermission] = useState<NotificationPermission>(
+    "default",
+  );
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
+  const busyRef = useRef(false);
+  const savedEndpointRef = useRef<string | null>(null);
+  const subscriptionRef = useRef<PushSubscription | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +93,9 @@ export function PushNotifications() {
         return;
       }
 
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      const isIOS =
+        /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const standalone =
         window.matchMedia("(display-mode: standalone)").matches ||
         (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -75,24 +110,106 @@ export function PushNotifications() {
         const subscription = registration
           ? await registration.pushManager.getSubscription()
           : null;
-        if (!cancelled) setSubscribed(Boolean(subscription));
+        if (!cancelled) {
+          savedEndpointRef.current = subscription?.endpoint ?? null;
+          subscriptionRef.current = subscription;
+          setSubscribed(Boolean(subscription));
+        }
       } catch {
         if (!cancelled) setSubscribed(false);
       }
     }
 
-    detect();
+    void detect();
     return () => {
       cancelled = true;
     };
   }, []);
 
+  useEffect(() => {
+    if (!supported || !("Notification" in window)) return;
+
+    function handlePermissionChange() {
+      setPermission(Notification.permission);
+    }
+
+    // Not all browsers expose `permissionchange`, and the `Notification`
+    // constructor itself may not be an EventTarget. Feature-detect both:
+    // attach the event when available, and always re-check permission when
+    // the window regains focus (user just changed site settings).
+    function handleFocus() {
+      setPermission(Notification.permission);
+    }
+
+    let target: EventTarget | null = null;
+    let supportsPermissionChange = false;
+    try {
+      const candidate = Notification as unknown as EventTarget;
+      if (typeof candidate?.addEventListener === "function") {
+        target = candidate;
+        supportsPermissionChange = true;
+      }
+    } catch {
+      supportsPermissionChange = false;
+    }
+
+    try {
+      if (supportsPermissionChange && target) {
+        target.addEventListener("permissionchange", handlePermissionChange);
+      }
+    } catch {
+      supportsPermissionChange = false;
+    }
+
+    window.addEventListener("focus", handleFocus);
+    handleFocus();
+
+    return () => {
+      try {
+        if (supportsPermissionChange && target) {
+          target.removeEventListener(
+            "permissionchange",
+            handlePermissionChange,
+          );
+        }
+      } catch {
+        // Listener registration is best-effort; focus re-check still covers it.
+      }
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [supported]);
+
+  async function persist(
+    subscription: PushSubscription,
+  ): Promise<string | null> {
+    const keys = subscriptionKeys(subscription);
+    if (!keys.endpoint || !keys.p256dh || !keys.auth) {
+      return "This browser returned an incomplete subscription. Try again.";
+    }
+
+    const saved = await savePushSubscription({
+      ...keys,
+      userAgent: navigator.userAgent,
+    });
+
+    if (saved.error) {
+      return saved.error;
+    }
+
+    savedEndpointRef.current = keys.endpoint;
+    subscriptionRef.current = subscription;
+    setSubscribed(true);
+    return null;
+  }
+
   async function enable() {
-    if (!VAPID_PUBLIC_KEY) {
+    if (busyRef.current) return;
+    if (!configured || !VAPID_PUBLIC_KEY) {
       setMessage("Push notifications are not configured on this server.");
       return;
     }
 
+    busyRef.current = true;
     setBusy(true);
     setMessage(null);
 
@@ -100,79 +217,114 @@ export function PushNotifications() {
       const result = await Notification.requestPermission();
       setPermission(result);
 
-      if (result !== "granted") {
+      if (result === "denied") {
         setMessage(
-          "Notifications are blocked. Allow them in your browser settings, then try again.",
+          "Notifications are blocked for this site. Use the lock/tune icon beside the address bar → Notifications → Allow, then reload this page.",
         );
         return;
       }
 
-      const registration = await ensureRegistration();
-      const existing = await registration.pushManager.getSubscription();
-      const subscription =
-        existing ??
-        (await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-        }));
-
-      const json = subscription.toJSON();
-      const saved = await savePushSubscription({
-        endpoint: subscription.endpoint,
-        p256dh: json.keys?.p256dh,
-        auth: json.keys?.auth,
-        userAgent: navigator.userAgent,
-      });
-
-      if (saved.error) {
-        setMessage(saved.error);
+      if (result !== "granted") {
+        setMessage(
+          "Permission was not granted. Click Enable notifications again and choose Allow.",
+        );
         return;
       }
 
-      setSubscribed(true);
+      const registration = await navigator.serviceWorker.ready;
+      let subscription =
+        await registration.pushManager.getSubscription();
+
+      // Replace a stale subscription from an old VAPID key or browser context.
+      if (subscription) {
+        const expected = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+        const actual = new Uint8Array(
+          (subscription.options.applicationServerKey as ArrayBuffer | null) ??
+            new ArrayBuffer(0),
+        );
+        const changed =
+          actual.length !== expected.length ||
+          expected.some((value, index) => value !== actual[index]);
+        if (changed) {
+          const oldEndpoint = subscription.endpoint;
+          await subscription.unsubscribe();
+          if (savedEndpointRef.current === oldEndpoint) {
+            savedEndpointRef.current = null;
+          }
+          subscriptionRef.current = null;
+          subscription = null;
+        }
+      }
+
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+      }
+
+      const error = await persist(subscription);
+
+      if (error) {
+        setMessage(error);
+        return;
+      }
+
       setMessage(
         "Notifications are on for this device, even when Capsule Letter is closed.",
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not enable notifications on this device.",
-      );
+      setMessage(describeError(error));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function disable() {
+    if (busyRef.current) return;
+
+    busyRef.current = true;
     setBusy(true);
     setMessage(null);
 
     try {
       const registration = await navigator.serviceWorker.getRegistration();
-      const subscription = registration
-        ? await registration.pushManager.getSubscription()
-        : null;
+      const subscription =
+        subscriptionRef.current ??
+        (registration
+          ? await registration.pushManager.getSubscription()
+          : null);
+
+      const endpoint = subscription?.endpoint ?? savedEndpointRef.current;
+
+      if (endpoint) {
+        const removed = await removePushSubscription(endpoint);
+        if (removed.error) {
+          setMessage(removed.error);
+          return;
+        }
+      }
 
       if (subscription) {
-        await removePushSubscription(subscription.endpoint);
         await subscription.unsubscribe();
       }
 
+      savedEndpointRef.current = null;
+      subscriptionRef.current = null;
       setSubscribed(false);
       setMessage("Notifications are off for this device.");
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not disable notifications on this device.",
-      );
+      setMessage(describeError(error));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
-  const disabled = busy || !supported || !configured || iosNeedsInstall;
+  const denied = supported && permission === "denied";
+  const disabled =
+    busy || !supported || !configured || iosNeedsInstall || denied;
 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -222,10 +374,12 @@ export function PushNotifications() {
               (iOS 16.4 or newer).
             </p>
           ) : null}
-          {supported && permission === "denied" ? (
-            <p className="mt-2 text-xs text-amber-700">
-              Notifications are blocked in this browser. Change the site
-              permission to turn them on.
+          {denied ? (
+            <p className="mt-2 text-xs leading-relaxed text-amber-700">
+              Notifications are blocked for this site. Click the lock/tune icon
+              beside the address bar → Notifications → Allow, then reload this
+              page. If the site uses a different domain, allow notifications
+              there instead.
             </p>
           ) : null}
         </div>
