@@ -9,30 +9,20 @@ import {
   LogOut,
   Menu,
   PenLine,
-  Settings,
   Shield,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { logout } from "@/lib/actions/auth";
 import { Brand } from "@/components/brand";
+import { UserMenu } from "@/components/user-menu";
 
 const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/letters", label: "My Letters", icon: FileText },
   { href: "/letters/new", label: "New Letter", icon: PenLine },
   { href: "/notifications", label: "Notifications", icon: Bell },
-  { href: "/settings", label: "Settings", icon: Settings },
 ];
-
-function initials(name: string): string {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 export function Sidebar({
   name,
@@ -125,16 +115,12 @@ export function Sidebar({
       </nav>
 
       <div className="border-t border-neutral-200 p-4">
-        <div className="mb-3 flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-brand/15 text-xs font-bold text-brand-strong-hover">
-            {initials(name) || "U"}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{name}</p>
-            <p className="text-xs capitalize text-neutral-500">{role}</p>
-          </div>
-        </div>
-        <form action={logout}>
+        <UserMenu
+          name={name}
+          role={role}
+          onNavigate={() => setOpen(false)}
+        />
+        <form action={logout} className="mt-3">
           <button
             type="submit"
             className="flex w-full items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-900"
@@ -149,7 +135,10 @@ export function Sidebar({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3 md:hidden">
+      <header
+        style={{ viewTransitionName: "app-mobile-header" }}
+        className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3 md:hidden"
+      >
         <Brand />
         <button
           type="button"
@@ -163,7 +152,10 @@ export function Sidebar({
         </button>
       </header>
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-neutral-200 bg-white md:block">
+      <aside
+        style={{ viewTransitionName: "app-sidebar" }}
+        className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-neutral-200 bg-white md:block"
+      >
         {panel}
       </aside>
 

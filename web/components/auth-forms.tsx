@@ -2,12 +2,31 @@
 
 import { useActionState } from "react";
 import { Flash } from "@/components/flash";
+import { PasswordInput } from "@/components/password-input";
 import { SubmitButton } from "@/components/submit-button";
 import { login, register } from "@/lib/actions/auth";
 import type { ActionResult } from "@/lib/types";
 
-const primaryButton =
-  "inline-flex w-full items-center justify-center rounded-xl bg-neutral-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60";
+const primaryButton = "btn btn-primary w-full";
+
+function RememberMe({ defaultChecked = true }: { defaultChecked?: boolean }) {
+  return (
+    <label
+      htmlFor="remember_me"
+      className="flex cursor-pointer items-center gap-2.5 text-sm text-neutral-600"
+    >
+      <input
+        id="remember_me"
+        name="remember_me"
+        type="checkbox"
+        value="1"
+        defaultChecked={defaultChecked}
+        className="h-4 w-4 rounded border-neutral-300 accent-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong focus-visible:ring-offset-2"
+      />
+      Stay signed in for 30 days on this device
+    </label>
+  );
+}
 
 export function LoginForm() {
   const [state, formAction] = useActionState<ActionResult, FormData>(login, {});
@@ -25,26 +44,22 @@ export function LoginForm() {
           name="email"
           type="email"
           autoComplete="email"
+          inputMode="email"
           className="input"
           placeholder="you@example.com"
           required
         />
       </div>
 
-      <div>
-        <label className="label" htmlFor="password">
-          Password
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          className="input"
-          placeholder="••••••••"
-          required
-        />
-      </div>
+      <PasswordInput
+        id="password"
+        name="password"
+        label="Password"
+        autoComplete="current-password"
+        placeholder="Enter your password"
+      />
+
+      <RememberMe />
 
       <SubmitButton className={primaryButton} pendingText="Logging in...">
         Log in
@@ -99,41 +114,31 @@ export function RegisterForm() {
           name="email"
           type="email"
           autoComplete="email"
+          inputMode="email"
           className="input"
           placeholder="you@example.com"
           required
         />
       </div>
 
-      <div>
-        <label className="label" htmlFor="password">
-          Password
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          className="input"
-          minLength={6}
-          required
-        />
-      </div>
+      <PasswordInput
+        id="password"
+        name="password"
+        label="Password"
+        autoComplete="new-password"
+        minLength={6}
+        helper="Use at least 6 characters."
+      />
 
-      <div>
-        <label className="label" htmlFor="confirm_password">
-          Confirm password
-        </label>
-        <input
-          id="confirm_password"
-          name="confirm_password"
-          type="password"
-          autoComplete="new-password"
-          className="input"
-          minLength={6}
-          required
-        />
-      </div>
+      <PasswordInput
+        id="confirm_password"
+        name="confirm_password"
+        label="Confirm password"
+        autoComplete="new-password"
+        minLength={6}
+      />
+
+      <RememberMe />
 
       <SubmitButton className={primaryButton} pendingText="Creating account...">
         Create account

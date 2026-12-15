@@ -30,14 +30,47 @@ test.describe("public and auth flows", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
+  test("profile page is protected", async ({ page }) => {
+    await page.goto("/profile");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
   test("login page renders its form", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByLabel("Email")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Create one" }),
     ).toBeVisible();
+  });
+
+  test("password field can be shown and hidden", async ({ page }) => {
+    await page.goto("/login");
+    const password = page.getByLabel("Password", { exact: true });
+
+    await password.fill("Password123!");
+    await expect(password).toHaveAttribute("type", "password");
+
+    await page.getByRole("button", { name: "Show password" }).click();
+    await expect(password).toHaveAttribute("type", "text");
+
+    await page.getByRole("button", { name: "Hide password" }).click();
+    await expect(password).toHaveAttribute("type", "password");
+  });
+
+  test("remember me is checked by default", async ({ page }) => {
+    await page.goto("/login");
+    await expect(
+      page.getByLabel("Stay signed in for 30 days on this device"),
+    ).toBeChecked();
+  });
+
+  test("register page shows remember me", async ({ page }) => {
+    await page.goto("/register");
+    await expect(
+      page.getByLabel("Stay signed in for 30 days on this device"),
+    ).toBeChecked();
   });
 
   test("register page renders its form", async ({ page }) => {
@@ -55,11 +88,11 @@ test.describe("public and auth flows", () => {
   }) => {
     await page.goto("/login");
     await page.getByLabel("Email").fill(`e2e-${Date.now()}@example.com`);
-    await page.getByLabel("Password").fill("WrongPassword123!");
+    await page.getByLabel("Password", { exact: true }).fill("WrongPassword123!");
     await page.getByRole("button", { name: "Log in" }).click();
 
     await expect(
-      page.getByText("Email or password is incorrect."),
+      page.getByText("That email and password do not match."),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
   });
@@ -74,7 +107,42 @@ test.describe("public and auth flows", () => {
     await page.getByRole("button", { name: "Create account" }).click();
 
     await expect(
-      page.getByText("Password confirmation does not match."),
+      page.getByText("The password confirmation does not match."),
+    ).toBeVisible();
+  });
+});
+
+test.describe("PWA assets", () => {
+  test("manifest advertises the installable app", async ({ request }) => {
+    const response = await request.get("/manifest.webmanifest");
+    expect(response.ok()).toBeTruthy();
+
+    const manifest = await response.json();
+    expect(manifest.name).toBe("Capsule Letter");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.start_url).toBe("/");
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+    expect(
+      manifest.icons.some(
+        (icon: { sizes: string; purpose?: string }) =>
+          icon.sizes === "512x512" && icon.purpose === "maskable",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("service worker script is served", async ({ request }) => {
+    const response = await request.get("/sw.js");
+    expect(response.ok()).toBeTruthy();
+    expect(response.headers()["content-type"]).toContain("javascript");
+  });
+
+  test("offline page offers a way back", async ({ page }) => {
+    await page.goto("/offline");
+    await expect(
+      page.getByRole("heading", { name: "You are offline" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Try again" }),
     ).toBeVisible();
   });
 });
@@ -98,7 +166,7 @@ test.describe("authenticated letter lifecycle", () => {
     if (isExistingUser) {
       await page.goto("/login");
       await page.getByLabel("Email").fill(email);
-      await page.getByLabel("Password").fill(password);
+      await page.getByLabel("Password", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Log in" }).click();
     } else {
       await page.goto("/register");
@@ -113,6 +181,27 @@ test.describe("authenticated letter lifecycle", () => {
     await expect(page).toHaveURL("/", { timeout: 30_000 });
     await expect(
       page.getByRole("heading", { name: /^Hi,/ }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Open account menu" }).click();
+    await expect(page.getByRole("menuitem", { name: "Profile" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(
+      page.getByRole("heading", { name: "Change password" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Install app" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Install app" }),
+    ).toBeVisible();
+
+    await page.goto("/profile");
+    await expect(
+      page.getByRole("heading", { name: "Your profile" }),
     ).toBeVisible();
 
     await page.goto("/letters/new");

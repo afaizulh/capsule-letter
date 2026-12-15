@@ -100,6 +100,8 @@ async function processLetter(
 }
 
 async function handle(request: Request): Promise<Response> {
+  const startedAt = Date.now();
+
   if (!authorized(request)) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }
@@ -116,7 +118,7 @@ async function handle(request: Request): Promise<Response> {
   }
 
   const now = new Date();
-  const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const reminderWindow = new Date(now.getTime() + 25 * 60 * 60 * 1000);
 
   const [reminders, opened] = await Promise.all([
     admin
@@ -124,7 +126,7 @@ async function handle(request: Request): Promise<Response> {
       .select("id,user_id,title")
       .is("reminder_sent_at", null)
       .gt("unlock_date", now.toISOString())
-      .lte("unlock_date", in24h.toISOString())
+      .lte("unlock_date", reminderWindow.toISOString())
       .order("unlock_date")
       .limit(50),
     admin
@@ -138,6 +140,9 @@ async function handle(request: Request): Promise<Response> {
 
   const queryError = reminders.error ?? opened.error;
   if (queryError) {
+    console.error("[cron:letter-notifications] query failed", {
+      message: queryError.message,
+    });
     return Response.json({ error: queryError.message }, { status: 500 });
   }
 
@@ -164,14 +169,19 @@ async function handle(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({
+  const payload = {
     ok: true,
     emailConfigured: isEmailConfigured(),
     provider: emailProvider(),
     reminders: summary.reminder,
     opened: summary.opened,
     errors,
-  });
+    durationMs: Date.now() - startedAt,
+  };
+
+  console.log("[cron:letter-notifications]", JSON.stringify(payload));
+
+  return Response.json(payload);
 }
 
 export async function GET(request: Request) {

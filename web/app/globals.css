@@ -8,6 +8,8 @@
   /* Accessible accent for filled controls and text on light surfaces */
   --color-brand-strong: #c2410c;
   --color-brand-strong-hover: #9a3412;
+  /* Shared easing for enters and soft state changes */
+  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @layer base {
@@ -23,6 +25,13 @@
     background-color: #fed7aa;
   }
 
+  /* A single visible keyboard ring for links, buttons and native controls.
+     Inputs draw their own ring through the .input class. */
+  :where(a, button, [role="button"], summary):focus-visible {
+    outline: 2px solid var(--color-brand-strong);
+    outline-offset: 2px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
@@ -32,12 +41,27 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+
+    ::view-transition-old(*),
+    ::view-transition-new(*),
+    ::view-transition-group(*) {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+    }
   }
 }
 
 @layer components {
   .input {
-    @apply w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 outline-none transition placeholder:text-neutral-500 focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10 sm:text-sm;
+    @apply w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-500 focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10 sm:text-sm;
+  }
+
+  .input[aria-invalid="true"] {
+    @apply border-red-500;
+  }
+
+  .input[aria-invalid="true"]:focus {
+    @apply border-red-600 ring-red-600/15;
   }
 
   .label {
@@ -45,8 +69,96 @@
   }
 
   .card {
-    @apply rounded-2xl border border-neutral-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(23,23,23,0.04),0_12px_32px_-20px_rgba(23,23,23,0.18)];
   }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply bg-brand-strong text-white hover:bg-brand-strong-hover focus-visible:ring-brand-strong;
+  }
+
+  .btn-dark {
+    @apply bg-neutral-900 text-white hover:bg-neutral-800 focus-visible:ring-neutral-900;
+  }
+
+  .btn-secondary {
+    @apply border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100 focus-visible:ring-neutral-900;
+  }
+
+  .btn-ghost {
+    @apply text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-neutral-900;
+  }
+
+  .btn-danger {
+    @apply text-red-700 hover:bg-red-50 focus-visible:ring-red-600;
+  }
+
+  .btn-icon {
+    @apply grid h-10 w-10 place-items-center rounded-xl text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2;
+  }
+}
+
+/* Page transitions using the browser View Transitions API.
+   Enter is slower and softer than exit so new content settles gently. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(.page-exit) {
+  animation: 150ms ease-out both page-exit;
+}
+
+::view-transition-new(.page-enter) {
+  animation: 260ms var(--ease-out-soft) 40ms both page-enter;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+  }
+}
+
+@keyframes page-exit {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    translate: 0 -8px;
+    filter: blur(2px);
+  }
+}
+
+/* Keep the persistent chrome anchored while page content animates. */
+::view-transition-group(app-sidebar),
+::view-transition-group(app-mobile-header),
+::view-transition-group(auth-aside) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(app-sidebar),
+::view-transition-old(app-mobile-header),
+::view-transition-old(auth-aside) {
+  display: none;
+}
+
+::view-transition-new(app-sidebar),
+::view-transition-new(app-mobile-header),
+::view-transition-new(auth-aside) {
+  animation: none;
 }
 
 /* Rich text rendering */

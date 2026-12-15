@@ -1,12 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { REMEMBER_COOKIE, REMEMBER_MAX_AGE } from "@/lib/supabase/session";
 import type { ActionResult } from "@/lib/types";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
+async function setRememberPreference(rememberMe: boolean) {
+  const cookieStore = await cookies();
+  cookieStore.set(REMEMBER_COOKIE, rememberMe ? "1" : "0", {
+    path: "/",
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    ...(rememberMe ? { maxAge: REMEMBER_MAX_AGE } : {}),
+  });
+}
 
 export async function login(
   _prev: ActionResult,
@@ -14,18 +27,22 @@ export async function login(
 ): Promise<ActionResult> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const rememberMe = formData.get("remember_me") === "1";
 
   if (!email || !password) {
-    return { error: "Email and password are required." };
+    return { error: "Enter your email and password, then try again." };
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient({ rememberMe });
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    return { error: "Email or password is incorrect." };
+    return {
+      error: "That email and password do not match. Check both and try again.",
+    };
   }
 
+  await setRememberPreference(rememberMe);
   revalidatePath("/", "layout");
   redirect("/");
 }
@@ -39,20 +56,21 @@ export async function register(
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirm_password") ?? "");
+  const rememberMe = formData.get("remember_me") === "1";
 
   const errors: string[] = [];
   if (!firstName) errors.push("First name is required.");
   if (!lastName) errors.push("Last name is required.");
   if (!email) errors.push("Email is required.");
   if (password.length < 6) {
-    errors.push("Password must be at least 6 characters.");
+    errors.push("Use a password with at least 6 characters.");
   }
   if (password !== confirmPassword) {
-    errors.push("Password confirmation does not match.");
+    errors.push("The password confirmation does not match.");
   }
   if (errors.length > 0) return { error: errors.join(" ") };
 
-  const supabase = await createClient();
+  const supabase = await createClient({ rememberMe });
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -65,6 +83,7 @@ export async function register(
   if (error) return { error: error.message };
 
   if (data.session) {
+    await setRememberPreference(rememberMe);
     revalidatePath("/", "layout");
     redirect("/");
   }
@@ -78,6 +97,16 @@ export async function register(
 export async function logout() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+
+  const cookieStore = await cookies();
+  cookieStore.set(REMEMBER_COOKIE, "", {
+    path: "/",
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 0,
+  });
+
   revalidatePath("/", "layout");
   redirect("/login");
 }
@@ -121,5 +150,5 @@ export async function changePassword(
   if (error) return { error: error.message };
 
   revalidatePath("/", "layout");
-  return { success: "Password updated successfully." };
+  return { success: "Password updated." };
 }

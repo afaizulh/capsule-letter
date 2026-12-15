@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Brand } from "@/components/brand";
 import { Flash } from "@/components/flash";
 import { LoginForm } from "@/components/auth-forms";
 
@@ -11,14 +10,13 @@ export default async function LoginPage({
   const { error } = await searchParams;
 
   return (
-    <div className="card p-6 sm:p-8">
-      <div className="mb-6 flex justify-center">
-        <Brand />
-      </div>
-
-      <h1 className="text-xl font-bold tracking-tight">Welcome back</h1>
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-widest text-brand-strong">
+        Log in
+      </p>
+      <h1 className="mt-1 text-2xl font-bold tracking-tight">Welcome back</h1>
       <p className="mb-5 mt-1 text-sm text-neutral-500">
-        Log in to open your time capsules.
+        Open your time capsules and keep writing to the person you are becoming.
       </p>
 
       {error ? (
