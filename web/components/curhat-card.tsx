@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { UserRound } from "lucide-react";
+import { Heart, MessageCircle, UserRound } from "lucide-react";
 import { diaryKindLabel, moodMeta } from "@/lib/diary";
 import { formatDate, initials } from "@/lib/format";
 import { toPlainText } from "@/lib/sanitize";
 import type { PublicCurhat } from "@/lib/types";
 
-export function CurhatCard({ entry }: { entry: PublicCurhat }) {
+export function CurhatCard({
+  entry,
+  likeCount,
+  commentCount,
+}: {
+  entry: PublicCurhat;
+  likeCount?: number;
+  commentCount?: number;
+}) {
   const mood = moodMeta(entry.mood);
   const preview = toPlainText(entry.content);
   const author = entry.author_name ?? "Anonymous";
@@ -55,13 +63,29 @@ export function CurhatCard({ entry }: { entry: PublicCurhat }) {
         </p>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 flex items-center justify-between gap-3">
         <Link
           href={`/curhat/${entry.id}`}
           className="text-sm font-semibold text-neutral-900 hover:underline"
         >
           Read more
         </Link>
+        {typeof likeCount === "number" || typeof commentCount === "number" ? (
+          <span className="inline-flex items-center gap-3 text-xs text-neutral-500">
+            {typeof likeCount === "number" ? (
+              <span className="inline-flex items-center gap-1">
+                <Heart size={13} aria-hidden="true" />
+                {likeCount}
+              </span>
+            ) : null}
+            {typeof commentCount === "number" ? (
+              <span className="inline-flex items-center gap-1">
+                <MessageCircle size={13} aria-hidden="true" />
+                {commentCount}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
       </div>
     </article>
   );

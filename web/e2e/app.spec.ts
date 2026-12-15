@@ -360,6 +360,34 @@ test.describe("authenticated letter lifecycle", () => {
       page.getByText("Automated E2E diary entry."),
     ).toBeVisible();
 
+    await page.getByRole("button", { name: /^Like(?!d)/ }).click();
+    await expect(
+      page.getByRole("button", { name: /^Liked/ }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.locator(".tiptap").click();
+    await page.keyboard.type("Automated E2E curhat comment.");
+    await page.getByRole("button", { name: "Post comment" }).click();
+    await expect(page.getByText("Comment posted.")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByText("Automated E2E curhat comment."),
+    ).toBeVisible();
+
+    const curhatCommentBlock = page
+      .locator("div.rounded-xl", { hasText: "Automated E2E curhat comment." })
+      .last();
+    await curhatCommentBlock.getByRole("button", { name: "Reply" }).click();
+    await page.getByLabel("Reply").fill("Automated E2E curhat reply.");
+    await page.getByRole("button", { name: "Post reply" }).click();
+    await expect(page.getByText("Reply posted.")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByText("Automated E2E curhat reply."),
+    ).toBeVisible();
+
     await page.goto("/curhat");
     const curhatCard = page.locator("article", { hasText: diaryTitle });
     await expect(curhatCard).toBeVisible();

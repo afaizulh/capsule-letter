@@ -27,6 +27,22 @@ export default async function CurhatPage() {
 
   const entries = (data ?? []) as PublicCurhat[];
 
+  const likeTotals = new Map<number, number>();
+  const commentTotals = new Map<number, number>();
+  if (entries.length > 0) {
+    const ids = entries.map((entry) => entry.id);
+    const [likes, comments] = await Promise.all([
+      supabase.from("curhat_likes").select("entry_id").in("entry_id", ids),
+      supabase.from("curhat_comments").select("entry_id").in("entry_id", ids),
+    ]);
+    for (const row of likes.data ?? []) {
+      likeTotals.set(row.entry_id, (likeTotals.get(row.entry_id) ?? 0) + 1);
+    }
+    for (const row of comments.data ?? []) {
+      commentTotals.set(row.entry_id, (commentTotals.get(row.entry_id) ?? 0) + 1);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -65,9 +81,14 @@ export default async function CurhatPage() {
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {entries.map((entry) => (
-            <CurhatCard key={entry.id} entry={entry} />
-          ))}
+            {entries.map((entry) => (
+              <CurhatCard
+                key={entry.id}
+                entry={entry}
+                likeCount={likeTotals.get(entry.id) ?? 0}
+                commentCount={commentTotals.get(entry.id) ?? 0}
+              />
+            ))}
         </div>
       )}
     </div>
