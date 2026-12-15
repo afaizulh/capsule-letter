@@ -35,6 +35,16 @@ test.describe("public and auth flows", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
+  test("diary page is protected", async ({ page }) => {
+    await page.goto("/diary");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("curhat wall is protected", async ({ page }) => {
+    await page.goto("/curhat");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
   test("login page renders its form", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByLabel("Email")).toBeVisible();
@@ -118,10 +128,19 @@ test.describe("PWA assets", () => {
     expect(response.ok()).toBeTruthy();
 
     const manifest = await response.json();
+    expect(manifest.id).toBe("/");
     expect(manifest.name).toBe("Capsule Letter");
     expect(manifest.display).toBe("standalone");
+    expect(manifest.display_override).toContain("standalone");
     expect(manifest.start_url).toBe("/");
-    expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+    expect(manifest.scope).toBe("/");
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+    expect(
+      manifest.icons.some(
+        (icon: { sizes: string; purpose?: string }) =>
+          icon.sizes === "192x192" && icon.purpose === "any",
+      ),
+    ).toBeTruthy();
     expect(
       manifest.icons.some(
         (icon: { sizes: string; purpose?: string }) =>
@@ -130,10 +149,26 @@ test.describe("PWA assets", () => {
     ).toBeTruthy();
   });
 
-  test("service worker script is served", async ({ request }) => {
+  test("manifest icons are reachable", async ({ request }) => {
+    const manifestResponse = await request.get("/manifest.webmanifest");
+    const manifest = await manifestResponse.json();
+
+    for (const icon of manifest.icons as { src: string }[]) {
+      const response = await request.get(icon.src);
+      expect(response.ok(), `${icon.src} should load`).toBeTruthy();
+      expect(response.headers()["content-type"]).toContain("image/png");
+    }
+  });
+
+  test("service worker supports push notifications", async ({ request }) => {
     const response = await request.get("/sw.js");
     expect(response.ok()).toBeTruthy();
     expect(response.headers()["content-type"]).toContain("javascript");
+
+    const script = await response.text();
+    expect(script).toContain('addEventListener("push"');
+    expect(script).toContain("showNotification");
+    expect(script).toContain('addEventListener("notificationclick"');
   });
 
   test("offline page offers a way back", async ({ page }) => {
@@ -162,6 +197,7 @@ test.describe("authenticated letter lifecycle", () => {
     const isExistingUser = Boolean(process.env.E2E_EMAIL);
     const title = `E2E letter ${stamp}`;
     const editedTitle = `${title} edited`;
+    const diaryTitle = `E2E diary ${stamp}`;
 
     if (isExistingUser) {
       await page.goto("/login");
@@ -198,11 +234,57 @@ test.describe("authenticated letter lifecycle", () => {
     await expect(
       page.getByRole("button", { name: "Install app" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Notifications" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Enable notifications" }),
+    ).toBeVisible();
 
     await page.goto("/profile");
     await expect(
       page.getByRole("heading", { name: "Your profile" }),
     ).toBeVisible();
+
+    await page.goto("/diary/new");
+    await page.getByLabel("Entry date (WIB)").fill(
+      new Date().toISOString().slice(0, 10),
+    );
+    await page.getByLabel("Title (optional)").fill(diaryTitle);
+    await page.getByRole("radio", { name: "Curhat" }).check();
+    await page.getByRole("radio", { name: "Public, anonymous" }).check();
+    await page.getByRole("radio", { name: "Good" }).check();
+    await page.locator(".tiptap").click();
+    await page.keyboard.type("Automated E2E diary entry.");
+    await page.getByRole("button", { name: "Save entry" }).click();
+
+    await expect(page).toHaveURL(/\/diary\/\d+\?success=/);
+    await expect(page.getByText("Entry saved.")).toBeVisible();
+    await expect(
+      page.getByText("Automated E2E diary entry."),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: /View public/ }).click();
+    await expect(page).toHaveURL(/\/curhat\/\d+/);
+    await expect(page.getByText("Anonymous")).toBeVisible();
+    await expect(
+      page.getByText("Automated E2E diary entry."),
+    ).toBeVisible();
+
+    await page.goto("/curhat");
+    const curhatCard = page.locator("article", { hasText: diaryTitle });
+    await expect(curhatCard).toBeVisible();
+    await expect(curhatCard.getByText("Anonymous")).toBeVisible();
+
+    await page.goto("/diary");
+    const diaryCard = page.locator("article", { hasText: diaryTitle });
+    await expect(diaryCard).toBeVisible();
+
+    page.on("dialog", (dialog) => dialog.accept());
+    await diaryCard
+      .getByRole("button", { name: `Delete ${diaryTitle}` })
+      .click();
+    await expect(page.getByText("Entry deleted.")).toBeVisible();
 
     await page.goto("/letters/new");
     await page.getByLabel("Title").fill(title);

@@ -30,10 +30,17 @@ signed URLs.
    and run it.
 3. Then paste and run
    [`supabase/migrations/0002_notifications_replies.sql`](supabase/migrations/0002_notifications_replies.sql).
+4. Then paste and run
+   [`supabase/migrations/0003_diary.sql`](supabase/migrations/0003_diary.sql).
+5. Finally paste and run
+   [`supabase/migrations/0004_push_subscriptions.sql`](supabase/migrations/0004_push_subscriptions.sql).
+6. Then paste and run
+   [`supabase/migrations/0005_public_curhat.sql`](supabase/migrations/0005_public_curhat.sql).
 
 The scripts create the tables, indexes, RLS policies, the profile trigger, the
 private `attachments` storage bucket, comment replies, the notifications table,
-and a few seed categories/forbidden words.
+the private diary/curhat entries table, push subscriptions, the public curhat
+view, and a few seed categories/forbidden words.
 
 ## 2. Configure authentication
 
@@ -64,17 +71,21 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 # server-only (never NEXT_PUBLIC_)
 SUPABASE_SERVICE_ROLE_KEY=sb_secret_xxxxxxxxxxxxxxxxxxxxx
-BREVO_API_KEY=xkeysib-xxxxxxxxxxxxxxxxxxxxx
-RESEND_API_KEY=
-EMAIL_FROM=Capsule Letter <you@gmail.com>
+
+# Web Push (desktop + installed mobile app). Generate once with:
+# npx web-push generate-vapid-keys
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:you@example.com
+
 CRON_SECRET=change-me-to-a-long-random-string
 ```
 
 Use the **publishable** key (or the legacy anon key). Never put a
-**secret / service_role key** (`sb_secret_...`) in a `NEXT_PUBLIC_*` variable —
+**secret / service_role key** (`sb_secret_...`) in a `NEXT_PUBLIC_*` variable �?"
 it bypasses RLS and would leak to the browser. The app refuses to start with a
 secret key in that variable. The service role key is only read by the scheduled
-reminder route on the server.
+notification job and push delivery on the server.
 
 ## 4. Run
 
@@ -98,34 +109,40 @@ where id = (select id from auth.users where email = 'you@example.com');
 The **Admin Panel** link appears in the sidebar, where you can manage categories
 and forbidden words.
 
-## 6. Notifications, emails, and replies
+## 6. Notifications, replies, and push
 
 - **In-app notifications** live under **Notifications** in the sidebar (unread
   badge included). They are created by database triggers when someone comments,
   replies, or likes your letter.
+- **Web push notifications** appear on the desktop or phone even when the app is
+  closed, like WhatsApp Web. Enable them per device under **Settings →
+  Notifications**. On iOS 16.4+ the app must be installed to the Home Screen
+  first.
 - **Comment replies**: any comment on an unlocked public letter has a **Reply**
   action. Replies are one level deep and notify the parent author.
 - **Change password** is under **Settings**.
-- **Opening emails** (one-day reminder + "now open") are sent by
-  `POST /api/cron/letter-notifications`, protected by `CRON_SECRET`. Delivery
-  uses **Brevo by default** (no domain needed) or Resend when a domain is
-  verified.
 
-### Email without buying a domain
+### Push setup
 
-Resend needs a verified domain before it can email arbitrary users. For a free
-Vercel deployment with no domain, use **Brevo**:
+1. Generate a VAPID key pair once:
 
-1. Create a free Brevo account (300 emails/day).
-2. **Senders, Domains & IPs → Senders** → add the address you will send from
-   (a Gmail/Outlook address works) and verify it.
-3. Set `BREVO_API_KEY` and `EMAIL_FROM="Capsule Letter <that-verified-address>"`.
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
 
-Provider order: `BREVO_API_KEY` wins when set; otherwise `RESEND_API_KEY` is
-used. With no provider the job still creates in-app notifications and sends no
-email.
+2. Set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and
+   `VAPID_SUBJECT` (a `mailto:` address) in your environment.
 
-Run the job locally:
+3. Apply `0004_push_subscriptions.sql` so devices can register.
+
+The server sends a push whenever a comment, reply, like, or opening reminder is
+created. Subscriptions the push service reports as gone are removed
+automatically.
+
+### Opening reminders
+
+`POST /api/cron/letter-notifications` creates the one-day and "now open"
+notifications and sends push. It is protected by `CRON_SECRET`:
 
 ```bash
 curl -X POST http://localhost:3000/api/cron/letter-notifications \
@@ -137,17 +154,25 @@ curl -X POST http://localhost:3000/api/cron/letter-notifications \
 Deploy with **Root Directory = `web`**. [`vercel.json`](vercel.json) runs the job
 daily; on the Hobby plan cron jobs run once per day and Vercel sends
 `CRON_SECRET` automatically as `Authorization: Bearer ...` when that env var is
-set. The GitHub workflow is manual (`workflow_dispatch`) only, to avoid duplicate
-sends.
+set. The GitHub workflow is manual (`workflow_dispatch`) only.
 
-> The first run emails every letter that is already open. To skip mail for
-> letters opened before you enabled this feature, run once in the SQL editor:
+> To skip notifications for letters that opened before you enabled this feature,
+> run once in the SQL editor:
 >
 > ```sql
 > update public.letters
 > set opened_notified_at = now()
 > where unlock_date <= now() and opened_notified_at is null;
 > ```
+
+## 7. Diary and public curhat
+
+- **Diary** (`/diary`) is a private daily journal with an optional mood and a
+  streak counter.
+- A **Curhat** is a quick emotional entry written from the same form. It can be
+  **private** (default), **public anonymously**, or **public with your name**.
+- Public curhat appears on `/curhat`. The feed reads the `public_curhat` view,
+  which never exposes `user_id` and returns no author name for anonymous posts.
 
 ## Scripts
 
@@ -189,9 +214,10 @@ Re-enable email confirmation afterwards.
 | Likes/comments only on public, unlocked letters; one like per user | RLS + unique constraint |
 | Replies must point at a comment on the same letter | Trigger + server action |
 | Comments, replies, and likes notify the letter owner (never yourself) | Database triggers |
-| One-day reminder and "now open" emails send once per letter | Cron route + `reminder_sent_at` / `opened_notified_at` |
+| One-day reminder and "now open" notifications send once per letter (in-app + push) | Cron route + `reminder_sent_at` / `opened_notified_at` |
 | Forbidden words are filtered before comments are stored | Server action |
 | HTML is sanitized with an allowlist before rendering | `lib/sanitize.ts` |
+| Diary entries are private; public curhat is readable through a view that hides anonymous authors | RLS + `public_curhat` view |
 
 ## Security highlights
 
@@ -200,8 +226,8 @@ Re-enable email confirmation afterwards.
 - Attachments live in a private bucket; only signed, short-lived URLs are sent.
 - Uploads are validated by extension, size (2 MB), and magic bytes.
 - Every mutation re-checks ownership; RLS is the final line of defense.
-- The service role key is server-only and used exclusively by the cron route,
-  which requires the `CRON_SECRET` bearer token.
+- The service role key is server-only and used exclusively by the cron route
+  and Web Push delivery, which require the `CRON_SECRET` bearer token.
 
 ## Project structure
 
@@ -212,18 +238,18 @@ web/
 │   │   ├── page.tsx           # home + public feed
 │   │   ├── letters/           # list, create, detail, edit
 │   │   ├── notifications/     # notification centre
-│   │   ├── settings/          # change password
+│   │   ├── settings/          # password, notifications, install
 │   │   └── admin/             # category + forbidden word management
 │   ├── (auth)/                # login + register
-│   ├── api/cron/              # reminder/opened email job
+│   ├── api/cron/              # opening notification + push job
 │   ├── auth/callback/         # Supabase PKCE callback
 │   ├── layout.tsx
 │   └── globals.css
 ├── components/                # sidebar, cards, forms, editor, reply form
 ├── lib/
-│   ├── actions/               # server actions (auth, letters, social, admin, notifications)
+│   ├── actions/               # server actions (auth, letters, diary, social, push, admin, notifications)
 │   ├── supabase/              # browser, server, proxy clients
-│   ├── email.ts               # Brevo/Resend provider + email templates
+│   ├── push.ts                # Web Push delivery (VAPID)
 │   ├── auth.ts                # current user + profile
 │   ├── sanitize.ts            # HTML allowlist
 │   ├── moderation.ts          # forbidden word filter
