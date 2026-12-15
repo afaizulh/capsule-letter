@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  compress: true,
+  poweredByHeader: false,
+  // Cap stale-while-revalidate so a CDN never serves HTML/RSC from an old
+  // build whose hashed chunks were already removed. Default is one year.
+  expireTime: 300,
   experimental: {
     serverActions: {
       bodySizeLimit: "4mb",

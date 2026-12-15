@@ -171,6 +171,17 @@ test.describe("PWA assets", () => {
     expect(script).toContain('addEventListener("notificationclick"');
   });
 
+  test("service worker leaves hashed build assets to the browser", async ({
+    request,
+  }) => {
+    // Intercepting /_next/static in the SW can serve a cross-build chunk and
+    // throw ChunkLoadError ("This page couldn't load") after a deploy.
+    const response = await request.get("/sw.js");
+    const script = await response.text();
+    expect(script).not.toContain('startsWith("/_next/static/")');
+    expect(script).toContain("capsule-letter-v");
+  });
+
   test("push subscribe path accepts the configured VAPID key", async ({
     page,
   }) => {
@@ -217,6 +228,30 @@ test.describe("PWA assets", () => {
     await expect(
       page.getByRole("link", { name: "Try again" }),
     ).toBeVisible();
+  });
+});
+
+test.describe("client error recovery", () => {
+  test("shows a recoverable error page instead of the built-in 500 screen", async ({
+    page,
+  }) => {
+    // Force a client-only failure in the root layout's install-prompt effect.
+    await page.addInitScript(() => {
+      window.matchMedia = () => {
+        throw new Error("simulated client failure");
+      };
+    });
+
+    await page.goto("/login");
+
+    await expect(page.getByText("Something went wrong")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Reload page" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /This page couldn/i }),
+    ).toHaveCount(0);
   });
 });
 
