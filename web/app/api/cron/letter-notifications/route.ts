@@ -1,11 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import {
-  emailProvider,
-  isEmailConfigured,
-  openedEmail,
-  reminderEmail,
-  sendEmail,
-} from "@/lib/email";
+import { isPushConfigured, sendPushToUser } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +12,11 @@ interface LetterRow {
 type Kind = "reminder" | "opened";
 
 interface Summary {
-  sent: number;
-  failed: number;
-  notifiedWithoutEmail: number;
+  notified: number;
+  pushSent: number;
+  pushFailed: number;
   skipped: number;
+  failed: number;
 }
 
 function authorized(request: Request): boolean {
@@ -50,17 +45,14 @@ async function processLetter(
   admin: NonNullable<ReturnType<typeof adminClient>>,
   kind: Kind,
   letter: LetterRow,
-): Promise<{ outcome: keyof Summary; error?: string }> {
-  const mail = kind === "reminder" ? reminderEmail(letter) : openedEmail(letter);
-
-  const { data: userResult } = await admin.auth.admin.getUserById(
-    letter.user_id,
-  );
-  const email = userResult.user?.email;
-  if (!email) return { outcome: "skipped" };
-
-  // Claim the letter atomically so duplicate cron invocations cannot send
-  // twice. The marker is cleared again if the email fails, so it retries.
+): Promise<{
+  outcome: "notified" | "skipped" | "failed";
+  pushSent?: number;
+  pushFailed?: number;
+  error?: string;
+}> {
+  // Claim the letter atomically so duplicate cron invocations cannot create
+  // duplicate notifications.
   const flag = kind === "reminder" ? "reminder_sent_at" : "opened_notified_at";
   const claim = await admin
     .from("letters")
@@ -72,12 +64,6 @@ async function processLetter(
 
   if (!claim.data) return { outcome: "skipped" };
 
-  const result = await sendEmail({ to: email, ...mail });
-  if (!result.ok && !result.skipped) {
-    await admin.from("letters").update({ [flag]: null }).eq("id", letter.id);
-    return { outcome: "failed", error: result.error };
-  }
-
   const type = kind === "reminder" ? "letter_opening_soon" : "letter_opened";
   const title =
     kind === "reminder"
@@ -88,7 +74,7 @@ async function processLetter(
       ? "Its opening date is less than a day away."
       : "The opening date has passed. Read it now.";
 
-  await admin.from("notifications").insert({
+  const { error } = await admin.from("notifications").insert({
     user_id: letter.user_id,
     type,
     title,
@@ -96,7 +82,23 @@ async function processLetter(
     link: `/letters/${letter.id}`,
   });
 
-  return { outcome: result.skipped ? "notifiedWithoutEmail" : "sent" };
+  if (error) {
+    await admin.from("letters").update({ [flag]: null }).eq("id", letter.id);
+    return { outcome: "failed", error: error.message };
+  }
+
+  const push = await sendPushToUser(letter.user_id, {
+    title,
+    body,
+    url: `/letters/${letter.id}`,
+    tag: `letter-${kind}-${letter.id}`,
+  });
+
+  return {
+    outcome: "notified",
+    pushSent: push.sent,
+    pushFailed: push.failed,
+  };
 }
 
 async function handle(request: Request): Promise<Response> {
@@ -147,8 +149,8 @@ async function handle(request: Request): Promise<Response> {
   }
 
   const summary: Record<Kind, Summary> = {
-    reminder: { sent: 0, failed: 0, notifiedWithoutEmail: 0, skipped: 0 },
-    opened: { sent: 0, failed: 0, notifiedWithoutEmail: 0, skipped: 0 },
+    reminder: { notified: 0, pushSent: 0, pushFailed: 0, skipped: 0, failed: 0 },
+    opened: { notified: 0, pushSent: 0, pushFailed: 0, skipped: 0, failed: 0 },
   };
 
   const jobs: { kind: Kind; letters: LetterRow[] }[] = [
@@ -162,6 +164,8 @@ async function handle(request: Request): Promise<Response> {
     for (const letter of job.letters) {
       const result = await processLetter(admin, job.kind, letter);
       summary[job.kind][result.outcome] += 1;
+      summary[job.kind].pushSent += result.pushSent ?? 0;
+      summary[job.kind].pushFailed += result.pushFailed ?? 0;
       if (result.error) {
         const message = `${job.kind}: ${result.error}`;
         if (!errors.includes(message)) errors.push(message);
@@ -171,8 +175,7 @@ async function handle(request: Request): Promise<Response> {
 
   const payload = {
     ok: true,
-    emailConfigured: isEmailConfigured(),
-    provider: emailProvider(),
+    pushConfigured: isPushConfigured(),
     reminders: summary.reminder,
     opened: summary.opened,
     errors,
