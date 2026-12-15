@@ -5,7 +5,8 @@ import { DiaryCard } from "@/components/diary-card";
 import { Flash } from "@/components/flash";
 import { getCurrentUser } from "@/lib/auth";
 import { TZ } from "@/lib/constants";
-import { dateFromWib, shiftDate, wibToday } from "@/lib/datetime";
+import { dateFromWib, wibToday } from "@/lib/datetime";
+import { computeStreak } from "@/lib/diary";
 import { createClient } from "@/lib/supabase/server";
 import type { DiaryEntry } from "@/lib/types";
 
@@ -38,13 +39,10 @@ export default async function DiaryPage({
   const entries = (data ?? []) as DiaryEntry[];
 
   const today = wibToday();
-  const dates = new Set(entries.map((entry) => entry.entry_date));
-  let cursor = dates.has(today) ? today : shiftDate(today, -1);
-  let streak = 0;
-  while (dates.has(cursor)) {
-    streak += 1;
-    cursor = shiftDate(cursor, -1);
-  }
+  const streak = computeStreak(
+    entries.map((entry) => entry.entry_date),
+    today,
+  );
 
   const thisMonth = entries.filter((entry) =>
     entry.entry_date.startsWith(today.slice(0, 7)),

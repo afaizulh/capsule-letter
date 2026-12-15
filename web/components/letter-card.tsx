@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Heart, Lock, Unlock } from "lucide-react";
+import { Heart, Lock, MessageCircle, Unlock } from "lucide-react";
 import { formatDate, isUnlocked } from "@/lib/format";
 import { toPlainText } from "@/lib/sanitize";
 
@@ -8,6 +8,7 @@ export function LetterCard({
   href,
   categoryName,
   likeCount,
+  commentCount,
   footer,
 }: {
   letter: {
@@ -21,6 +22,7 @@ export function LetterCard({
   href: string;
   categoryName?: string | null;
   likeCount?: number;
+  commentCount?: number;
   footer?: React.ReactNode;
 }) {
   const unlocked = isUnlocked(letter.unlock_date);
@@ -65,8 +67,14 @@ export function LetterCard({
         <div className="flex items-center gap-3">
           {typeof likeCount === "number" ? (
             <span className="inline-flex items-center gap-1">
-              <Heart size={13} />
+              <Heart size={13} aria-hidden="true" />
               {likeCount}
+            </span>
+          ) : null}
+          {typeof commentCount === "number" ? (
+            <span className="inline-flex items-center gap-1">
+              <MessageCircle size={13} aria-hidden="true" />
+              {commentCount}
             </span>
           ) : null}
           {footer}

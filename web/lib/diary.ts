@@ -1,3 +1,4 @@
+import { shiftDate } from "@/lib/datetime";
 import type { DiaryKind, DiaryMood, DiaryVisibility } from "@/lib/types";
 
 export const DIARY_MOODS: {
@@ -57,6 +58,23 @@ export const DIARY_KINDS: {
 
 export function moodMeta(value: string | null | undefined) {
   return DIARY_MOODS.find((mood) => mood.value === value) ?? null;
+}
+
+/**
+ * Counts consecutive days with an entry, allowing today to be still blank so a
+ * streak stays alive until the day ends.
+ */
+export function computeStreak(entryDates: Iterable<string>, today: string) {
+  const dates = new Set(entryDates);
+  let cursor = dates.has(today) ? today : shiftDate(today, -1);
+  let streak = 0;
+
+  while (dates.has(cursor)) {
+    streak += 1;
+    cursor = shiftDate(cursor, -1);
+  }
+
+  return streak;
 }
 
 export function diaryKindLabel(kind: DiaryKind): string {

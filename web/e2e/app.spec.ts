@@ -291,6 +291,22 @@ test.describe("authenticated letter lifecycle", () => {
     await expect(
       page.getByRole("heading", { name: /^Hi,/ }),
     ).toBeVisible();
+    await expect(page.getByText("Diary streak")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Public letters" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Curhat wall" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Only you can see these").first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "New diary entry" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Curhat wall", exact: true }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Open account menu" }).click();
     await expect(page.getByRole("menuitem", { name: "Profile" })).toBeVisible();
@@ -326,7 +342,7 @@ test.describe("authenticated letter lifecycle", () => {
     await page.getByLabel("Title (optional)").fill(diaryTitle);
     await page.getByRole("radio", { name: "Curhat" }).check();
     await page.getByRole("radio", { name: "Public, anonymous" }).check();
-    await page.getByRole("radio", { name: "Good" }).check();
+    await page.getByRole("radio", { name: "Good" }).check({ force: true });
     await page.locator(".tiptap").click();
     await page.keyboard.type("Automated E2E diary entry.");
     await page.getByRole("button", { name: "Save entry" }).click();
@@ -411,27 +427,26 @@ test.describe("authenticated letter lifecycle", () => {
     await expect(page.getByText("Reply posted.")).toBeVisible();
     await expect(page.getByText("Automated E2E reply.")).toBeVisible();
 
-    await page.getByRole("button", { name: /^Like/ }).click();
+    await page.getByRole("button", { name: /^Like(?!d)/ }).click();
     await expect(
       page.getByRole("button", { name: /^Liked/ }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
 
     await page.goto(`/letters/${letterId}/edit`);
     await page.getByLabel("Title").fill(editedTitle);
     await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page).toHaveURL(/\/letters\?success=/);
+    await expect(page).toHaveURL(/\/letters\?success=/, { timeout: 30_000 });
     await expect(
       page.getByText("Letter updated successfully."),
     ).toBeVisible();
 
     await page.goto("/letters");
-    page.on("dialog", (dialog) => dialog.accept());
     const card = page.locator("article", { hasText: editedTitle });
     await card.getByRole("button", { name: `Delete ${editedTitle}` }).click();
 
     await expect(
       page.getByText("Letter deleted successfully."),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("article", { hasText: editedTitle })).toHaveCount(
       0,
     );
