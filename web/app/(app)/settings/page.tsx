@@ -1,4 +1,5 @@
 import { ChangePasswordForm } from "@/components/change-password-form";
+import { InstallApp } from "@/components/install-app";
 
 export default function SettingsPage() {
   return (
@@ -11,7 +12,8 @@ export default function SettingsPage() {
           Account settings
         </h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Update the password you use to open your capsules.
+          Update the password you use to open your capsules and install the app
+          on this device.
         </p>
       </header>
 
@@ -22,6 +24,15 @@ export default function SettingsPage() {
           characters.
         </p>
         <ChangePasswordForm />
+      </section>
+
+      <section className="card p-5 sm:p-7">
+        <h2 className="text-lg font-bold tracking-tight">Install app</h2>
+        <p className="mb-4 mt-1 text-sm text-neutral-600">
+          Use Capsule Letter like a native app with progressive web app
+          support.
+        </p>
+        <InstallApp />
       </section>
     </div>
   );

@@ -2,38 +2,10 @@
 
 import { useActionState } from "react";
 import { Flash } from "@/components/flash";
+import { PasswordInput } from "@/components/password-input";
 import { SubmitButton } from "@/components/submit-button";
 import { changePassword } from "@/lib/actions/auth";
 import type { ActionResult } from "@/lib/types";
-
-function PasswordField({
-  id,
-  name,
-  label,
-  autoComplete,
-}: {
-  id: string;
-  name: string;
-  label: string;
-  autoComplete: string;
-}) {
-  return (
-    <div>
-      <label className="label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        name={name}
-        type="password"
-        autoComplete={autoComplete}
-        minLength={id === "current_password" ? undefined : 8}
-        className="input"
-        required
-      />
-    </div>
-  );
-}
 
 export function ChangePasswordForm() {
   const [state, formAction] = useActionState<ActionResult, FormData>(
@@ -45,27 +17,31 @@ export function ChangePasswordForm() {
     <form action={formAction} className="space-y-4">
       <Flash error={state.error} success={state.success} />
 
-      <PasswordField
+      <PasswordInput
         id="current_password"
         name="current_password"
         label="Current password"
         autoComplete="current-password"
+        placeholder="Enter your current password"
       />
-      <PasswordField
+      <PasswordInput
         id="new_password"
         name="new_password"
         label="New password"
         autoComplete="new-password"
+        minLength={8}
+        helper="Use at least 8 characters."
       />
-      <PasswordField
+      <PasswordInput
         id="confirm_password"
         name="confirm_password"
         label="Confirm new password"
         autoComplete="new-password"
+        minLength={8}
       />
 
       <SubmitButton
-        className="inline-flex items-center justify-center rounded-xl bg-neutral-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+        className="btn btn-dark"
         pendingText="Updating..."
       >
         Update password
