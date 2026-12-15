@@ -2,11 +2,10 @@
 
 import { CheckCircle2, Download, Share, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-}
+import {
+  clearDeferredInstallPrompt,
+  useDeferredInstallPrompt,
+} from "@/components/install-prompt";
 
 type Platform = "ios" | "android" | "desktop";
 
@@ -20,42 +19,31 @@ function detectPlatform(): Platform {
   return "desktop";
 }
 
+function isStandalone(): boolean {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 export function InstallApp() {
-  const [promptEvent, setPromptEvent] =
-    useState<BeforeInstallPromptEvent | null>(null);
+  const promptEvent = useDeferredInstallPrompt();
   const [installed, setInstalled] = useState(false);
   const [platform, setPlatform] = useState<Platform>("desktop");
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setPlatform(detectPlatform());
-
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    setInstalled(standalone);
-
-    function handleBeforeInstallPrompt(event: Event) {
-      event.preventDefault();
-      setPromptEvent(event as BeforeInstallPromptEvent);
-    }
+    setInstalled(isStandalone());
 
     function handleInstalled() {
+      clearDeferredInstallPrompt();
       setInstalled(true);
-      setPromptEvent(null);
       setMessage("Capsule Letter is installed on this device.");
     }
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
-
-    return () => {
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt,
-      );
-      window.removeEventListener("appinstalled", handleInstalled);
-    };
+    return () => window.removeEventListener("appinstalled", handleInstalled);
   }, []);
 
   async function handleInstall() {
@@ -64,14 +52,14 @@ export function InstallApp() {
     if (promptEvent) {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
-      setPromptEvent(null);
+      clearDeferredInstallPrompt();
 
       if (choice.outcome === "accepted") {
         setInstalled(true);
         setMessage("Capsule Letter is installing.");
       } else {
         setMessage(
-          "Installation was dismissed. You can install it anytime from this page.",
+          "No problem — Capsule Letter works fine in your browser tab too.",
         );
       }
       return;
@@ -79,29 +67,29 @@ export function InstallApp() {
 
     if (platform === "ios") {
       setMessage(
-        "Open the Share menu in Safari, then choose Add to Home Screen.",
+        "In Safari, use Share → Add to Home Screen only if you want an optional shortcut. Otherwise, keep using the browser tab.",
       );
       return;
     }
 
     if (platform === "android") {
       setMessage(
-        "Open the browser menu (three dots), then choose Install app or Add to Home screen.",
+        "This browser hasn't offered an install prompt. You can keep using Capsule Letter in your browser, or check the browser menu for Install app if you want a full-screen window.",
       );
       return;
     }
 
     setMessage(
-      "Use the install icon in the address bar, or open the browser menu and choose Install Capsule Letter.",
+      "No install prompt is available right now. Capsule Letter works normally in this browser tab.",
     );
   }
 
   const hint =
     platform === "ios"
-      ? "On iPhone and iPad, install from Safari's Share menu."
+      ? "iOS: Add to Home Screen is optional. Safari has no install prompt."
       : platform === "android"
-        ? "On Android, use Chrome's menu and choose Install app."
-        : "On desktop, use the install icon in your browser's address bar.";
+        ? "Android: install is optional. The browser version works without it."
+        : "Desktop: install only adds an optional app window. The browser version works without it.";
 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -111,8 +99,8 @@ export function InstallApp() {
         </span>
         <div>
           <p className="text-sm text-neutral-600">
-            Add the app to your home screen for quick access, a full-screen
-            window, and offline support.
+            Capsule Letter runs in your browser without installing anything.
+            Installing only adds an optional full-screen window.
           </p>
           {installed ? (
             <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-green-700">
@@ -140,7 +128,7 @@ export function InstallApp() {
           ) : platform === "ios" ? (
             <>
               <Share size={16} aria-hidden="true" />
-              Install app
+              Add to Home Screen
             </>
           ) : (
             <>

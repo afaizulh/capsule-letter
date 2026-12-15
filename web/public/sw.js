@@ -1,4 +1,4 @@
-const CACHE_NAME = "capsule-letter-v2";
+const CACHE_NAME = "capsule-letter-v3";
 const OFFLINE_URL = "/offline";
 const PRECACHE_URLS = [
   OFFLINE_URL,

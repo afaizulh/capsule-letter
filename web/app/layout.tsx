@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Space_Grotesk } from "next/font/google";
+import { InstallPromptBanner } from "@/components/install-prompt";
 import { PwaRegister } from "@/components/pwa-register";
 import "./globals.css";
 
@@ -45,6 +46,7 @@ export default function RootLayout({
       <body className="min-h-screen font-sans antialiased">
         {children}
         <PwaRegister />
+        <InstallPromptBanner />
       </body>
     </html>
   );

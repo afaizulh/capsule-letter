@@ -21,11 +21,7 @@ export function isPushConfigured(): boolean {
   );
 }
 
-let configured = false;
-
 function configure(): boolean {
-  if (configured) return true;
-
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   if (!publicKey || !privateKey) return false;
@@ -35,7 +31,6 @@ function configure(): boolean {
     publicKey,
     privateKey,
   );
-  configured = true;
   return true;
 }
 
