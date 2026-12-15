@@ -8,18 +8,27 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
+type Platform = "ios" | "android" | "desktop";
+
+function detectPlatform(): Platform {
+  const ua = navigator.userAgent;
+  const isIOS =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isIOS) return "ios";
+  if (/Android/i.test(ua)) return "android";
+  return "desktop";
+}
+
 export function InstallApp() {
   const [promptEvent, setPromptEvent] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [platform, setPlatform] = useState<Platform>("desktop");
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setIsIOS(
-      /iPad|iPhone|iPod/.test(navigator.userAgent) &&
-        !(window as unknown as { MSStream?: unknown }).MSStream,
-    );
+    setPlatform(detectPlatform());
 
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -68,17 +77,31 @@ export function InstallApp() {
       return;
     }
 
-    if (isIOS) {
+    if (platform === "ios") {
       setMessage(
-        "On iPhone and iPad, tap the Share button, then choose Add to Home Screen.",
+        "Open the Share menu in Safari, then choose Add to Home Screen.",
+      );
+      return;
+    }
+
+    if (platform === "android") {
+      setMessage(
+        "Open the browser menu (three dots), then choose Install app or Add to Home screen.",
       );
       return;
     }
 
     setMessage(
-      "Open your browser menu and choose Install app or Add to Home screen.",
+      "Use the install icon in the address bar, or open the browser menu and choose Install Capsule Letter.",
     );
   }
+
+  const hint =
+    platform === "ios"
+      ? "On iPhone and iPad, install from Safari's Share menu."
+      : platform === "android"
+        ? "On Android, use Chrome's menu and choose Install app."
+        : "On desktop, use the install icon in your browser's address bar.";
 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -96,7 +119,9 @@ export function InstallApp() {
               <CheckCircle2 size={14} aria-hidden="true" />
               Installed on this device
             </p>
-          ) : null}
+          ) : (
+            <p className="mt-2 text-xs text-neutral-500">{hint}</p>
+          )}
         </div>
       </div>
 
@@ -112,7 +137,7 @@ export function InstallApp() {
               <CheckCircle2 size={16} aria-hidden="true" />
               Installed
             </>
-          ) : isIOS ? (
+          ) : platform === "ios" ? (
             <>
               <Share size={16} aria-hidden="true" />
               Install app

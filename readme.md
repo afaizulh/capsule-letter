@@ -24,10 +24,12 @@ server lokal maupun phpMyAdmin; Supabase menangani database, auth, dan storage.
 ## Fitur
 
 - Surat kapsul waktu: kunci sampai tanggal buka, privat/publik (anonim).
+- **Diary book & curhat**: catat harian dengan mood dan streak, plus curhat yang
+  bisa privat, publik anonim, atau publik dengan nama di **Curhat wall**.
 - Like dan komentar (dengan filter kata terlarang) + **balasan komentar**.
 - **Notifikasi in-app** (komentar, balasan, like) dengan badge belum dibaca.
-- **Email reminder** saat surat buka 1 hari lagi dan saat surat sudah terbuka
-  (Brevo tanpa domain), dijalankan job terjadwal.
+- **Web push notifications** untuk komentar, like, dan pengingat surat yang
+  muncul di desktop/HP walau aplikasi ditutup (PWA installable).
 - **Ganti password** di halaman Settings.
 - Panel admin untuk kategori dan kata terlarang.
 
@@ -39,14 +41,14 @@ capsule-letter/
 ├── .env.example           # Contoh environment untuk Docker Compose
 ├── .github/workflows/
 │   ├── ci.yml
-│   └── letter-notifications.yml   # Cron email reminder/opened
+│   └── letter-notifications.yml   # Cron opening notifications
 ├── readme.md
 └── web/
     ├── Dockerfile         # Multi-stage Next.js (standalone output)
     ├── .dockerignore
     ├── app/               # App Router (halaman + route + api/cron)
     ├── components/
-    ├── lib/               # server actions, supabase client, email, dsb.
+    ├── lib/               # server actions, supabase client, push, dsb.
     ├── supabase/migrations/
     └── README.md          # Dokumentasi lengkap aplikasi
 ```
@@ -66,15 +68,19 @@ capsule-letter/
    > Nilai `NEXT_PUBLIC_*` di-*inline* saat build, jadi harus tersedia ketika
    > image dibangun.
 
-   Isi juga secret server-only untuk notifikasi email: `SUPABASE_SERVICE_ROLE_KEY`,
-   `BREVO_API_KEY`, `EMAIL_FROM`, dan `CRON_SECRET`. Jangan beri prefix
-   `NEXT_PUBLIC_`. Tanpa domain, pakai **Brevo** (verifikasi email sender,
-   gratis 300/hari). `RESEND_API_KEY` opsional bila nanti punya domain.
+   Isi juga secret server-only untuk job notifikasi dan push:
+   `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET`. Untuk notifikasi desktop/HP,
+   generate VAPID key sekali dengan `npx web-push generate-vapid-keys`, lalu set
+   `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, dan `VAPID_SUBJECT`.
+   Jangan beri prefix `NEXT_PUBLIC_` pada private key.
 
 2. **Siapkan database Supabase**
 
    Jalankan [`web/supabase/migrations/0001_init.sql`](web/supabase/migrations/0001_init.sql)
-   lalu [`0002_notifications_replies.sql`](web/supabase/migrations/0002_notifications_replies.sql)
+   lalu [`0002_notifications_replies.sql`](web/supabase/migrations/0002_notifications_replies.sql),
+   [`0003_diary.sql`](web/supabase/migrations/0003_diary.sql),
+   [`0004_push_subscriptions.sql`](web/supabase/migrations/0004_push_subscriptions.sql), dan
+   [`0005_public_curhat.sql`](web/supabase/migrations/0005_public_curhat.sql)
    di **SQL Editor** Supabase. Ikuti langkah lengkap di [`web/README.md`](web/README.md).
 
 3. **Build & jalankan**
@@ -103,21 +109,19 @@ npm run dev
 
 Buka `http://localhost:3000`.
 
-## Email reminder terjadwal
+## Notifikasi & push terjadwal
 
-Endpoint `POST /api/cron/letter-notifications` mengirim email 1 hari sebelum
-surat terbuka dan saat surat terbuka, sekaligus membuat notifikasi in-app.
-Endpoint dilindungi `CRON_SECRET`:
+Endpoint `POST /api/cron/letter-notifications` membuat notifikasi in-app dan
+mengirim web push 1 hari sebelum surat terbuka dan saat surat terbuka. Email
+tidak lagi dikirim. Endpoint dilindungi `CRON_SECRET`:
 
 ```bash
 curl -X POST http://localhost:3000/api/cron/letter-notifications \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
-Tanpa domain, email dikirim lewat **Brevo** dengan single sender yang
-diverifikasi (gratis 300/hari). Set `BREVO_API_KEY` dan `EMAIL_FROM` ke alamat
-yang diverifikasi di Brevo. `RESEND_API_KEY` hanya dipakai jika nanti domain
-sudah diverifikasi.
+Job ini membutuhkan `SUPABASE_SERVICE_ROLE_KEY`. Web push juga membutuhkan VAPID
+keys di environment; tanpa itu notifikasi in-app tetap dibuat.
 
 Di Vercel (gratis), `web/vercel.json` menjadwalkan job ini harian dan Vercel
 otomatis mengirim header `Authorization: Bearer $CRON_SECRET`. Workflow GitHub

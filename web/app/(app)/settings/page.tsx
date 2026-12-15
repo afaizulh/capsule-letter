@@ -1,5 +1,6 @@
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { InstallApp } from "@/components/install-app";
+import { PushNotifications } from "@/components/push-notifications";
 
 export default function SettingsPage() {
   return (
@@ -24,6 +25,14 @@ export default function SettingsPage() {
           characters.
         </p>
         <ChangePasswordForm />
+      </section>
+
+      <section className="card p-5 sm:p-7">
+        <h2 className="text-lg font-bold tracking-tight">Notifications</h2>
+        <p className="mb-4 mt-1 text-sm text-neutral-600">
+          Choose whether Capsule Letter can reach you outside the app.
+        </p>
+        <PushNotifications />
       </section>
 
       <section className="card p-5 sm:p-7">

@@ -7,7 +7,7 @@ jobs:
   notify:
     runs-on: self-hosted
     steps:
-      - name: Trigger reminder and opened emails
+      - name: Trigger opening reminder and opened notifications
         env:
           APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

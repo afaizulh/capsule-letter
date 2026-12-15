@@ -4,10 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
+  BookOpen,
   FileText,
   Home,
   LogOut,
   Menu,
+  MessageCircle,
   PenLine,
   Shield,
   X,
@@ -20,6 +22,8 @@ import { UserMenu } from "@/components/user-menu";
 const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/letters", label: "My Letters", icon: FileText },
+  { href: "/diary", label: "Diary", icon: BookOpen },
+  { href: "/curhat", label: "Curhat", icon: MessageCircle },
   { href: "/letters/new", label: "New Letter", icon: PenLine },
   { href: "/notifications", label: "Notifications", icon: Bell },
 ];
@@ -69,6 +73,12 @@ export function Sidebar({
     if (href === "/") return pathname === "/";
     if (href === "/letters") {
       return pathname === "/letters" || /^\/letters\/\d+/.test(pathname);
+    }
+    if (href === "/diary") {
+      return pathname === "/diary" || pathname.startsWith("/diary/");
+    }
+    if (href === "/curhat") {
+      return pathname === "/curhat" || pathname.startsWith("/curhat/");
     }
     return pathname === href;
   }
