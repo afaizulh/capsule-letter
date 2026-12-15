@@ -24,3 +24,22 @@ export function isoToDateInput(iso: string): string {
     day: "2-digit",
   }).format(new Date(iso));
 }
+
+export function wibToday(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export function shiftDate(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export function dateFromWib(date: string): Date {
+  return new Date(`${date}T00:00:00+07:00`);
+}
