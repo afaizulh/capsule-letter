@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { isPushConfigured, sendPushToUser } from "@/lib/push";
 
@@ -19,6 +20,13 @@ interface Summary {
   failed: number;
 }
 
+function sameSecret(token: string, secret: string): boolean {
+  const tokenBuffer = Buffer.from(token);
+  const secretBuffer = Buffer.from(secret);
+  if (tokenBuffer.length !== secretBuffer.length) return false;
+  return timingSafeEqual(tokenBuffer, secretBuffer);
+}
+
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
@@ -28,7 +36,7 @@ function authorized(request: Request): boolean {
     ? header.slice("Bearer ".length)
     : "";
 
-  return token.length > 0 && token === secret;
+  return token.length > 0 && sameSecret(token, secret);
 }
 
 function adminClient() {
