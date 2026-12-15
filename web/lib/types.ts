@@ -86,6 +86,16 @@ export interface PublicCurhat {
   updated_at: string;
 }
 
+export interface CurhatCommentRow {
+  id: number;
+  entry_id: number;
+  user_id: string;
+  parent_id: number | null;
+  comment: string;
+  created_at: string;
+  profiles: { name: string } | null;
+}
+
 export interface ActionResult {
   error?: string;
   success?: string;

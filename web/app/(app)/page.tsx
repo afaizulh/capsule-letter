@@ -173,15 +173,30 @@ export default async function HomePage() {
     .order("entry_date", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(4);
+  const curhatLikesPromise = supabase
+    .from("curhat_likes")
+    .select("entry_id");
+  const curhatCommentsPromise = supabase
+    .from("curhat_comments")
+    .select("entry_id");
 
-  const [feedResult, mineResult, diaryResult, diaryDatesResult, curhatResult] =
-    await Promise.all([
-      feedPromise,
-      minePromise,
-      diaryPromise,
-      diaryDatesPromise,
-      curhatPromise,
-    ]);
+  const [
+    feedResult,
+    mineResult,
+    diaryResult,
+    diaryDatesResult,
+    curhatResult,
+    curhatLikesResult,
+    curhatCommentsResult,
+  ] = await Promise.all([
+    feedPromise,
+    minePromise,
+    diaryPromise,
+    diaryDatesPromise,
+    curhatPromise,
+    curhatLikesPromise,
+    curhatCommentsPromise,
+  ]);
 
   const feed = (feedResult.data ?? []) as unknown as FeedLetter[];
   const mine = (mineResult.data ?? []) as unknown as FeedLetter[];
@@ -207,6 +222,18 @@ export default async function HomePage() {
     for (const row of comments.data ?? []) {
       commentTotals.set(row.letter_id, (commentTotals.get(row.letter_id) ?? 0) + 1);
     }
+  }
+
+  const curhatLikeTotals = new Map<number, number>();
+  const curhatCommentTotals = new Map<number, number>();
+  for (const row of curhatLikesResult.data ?? []) {
+    curhatLikeTotals.set(row.entry_id, (curhatLikeTotals.get(row.entry_id) ?? 0) + 1);
+  }
+  for (const row of curhatCommentsResult.data ?? []) {
+    curhatCommentTotals.set(
+      row.entry_id,
+      (curhatCommentTotals.get(row.entry_id) ?? 0) + 1,
+    );
   }
 
   const firstName = (current.profile?.name || "there").split(" ")[0];
@@ -320,7 +347,12 @@ export default async function HomePage() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 {curhatWall.map((entry) => (
-                  <CurhatCard key={entry.id} entry={entry} />
+                  <CurhatCard
+                    key={entry.id}
+                    entry={entry}
+                    likeCount={curhatLikeTotals.get(entry.id) ?? 0}
+                    commentCount={curhatCommentTotals.get(entry.id) ?? 0}
+                  />
                 ))}
               </div>
             )}
